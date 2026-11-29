@@ -1,0 +1,36 @@
+# Generated 2026-11-29 13:00 CST
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+
+## sysctl
+iogpu.wired_limit_mb: 86016
+
+## pmset
+System-wide power settings:
+Currently in use:
+ standby              0
+ Sleep On Power Button 1
+ autorestartatconnect 0
+ autorestart          1
+ powernap             1
+ networkoversleep     0
+ disksleep            0
+ sleep                0 (sleep prevented by runningboardd, runningboardd)
+ ttyskeepawake        1
+ displaysleep         10
+ tcpkeepalive         1
+ lowpowermode         0
+ womp                 1
+
+## Dunrobin users (name uid home shell)
+evansutherland 501 /Users/evansutherland /bin/zsh
+bots 502 /Users/bots /bin/zsh
+assistant 504 /Users/assistant /bin/zsh
+gateway 503 /Users/gateway /bin/zsh
+keeper 505 /Users/keeper /bin/zsh
+connector 506 /Users/connector /bin/zsh
+
+## SMB shares
+name:		work
+path:		/Users/bots/work

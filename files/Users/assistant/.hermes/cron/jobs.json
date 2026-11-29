@@ -1,0 +1,63 @@
+{
+  "jobs": [
+    {
+      "id": "79c255283a19",
+      "name": "Morning debrief",
+      "prompt": "# Morning Debrief - Daily Schedule Summary\n\n**Run at 6:00 AM CST daily**\n\n## TASK\n\n1. List all connected accounts and their calendars\n2. Fetch today's events from each calendar\n3. Merge duplicate events that appear on multiple calendars  \n4. Sort all events by start time\n5. Flag any events that overlap (conflicts)\n6. Flag any events starting before 9:00 AM CST\n7. Output a clean summary labeled by account and calendar\n\n## Instructions\n\nUse the connector toolset to gather calendar data:\n- `mcp__connector__list_accounts` - Get all connected accounts\n- For each account: `mcp__connector__list_calendars` - Get calendars  \n- For each calendar: `mcp__connector__list_events` - Get today's events\n\n### Output Format\n\n```\n# 📅 Morning Debrief - {{today}}\n\n## Events (in time order)\n\n### Account: {{account_name}} ({{provider}}) / Calendar: {{calendar_name}}\n- ⏰ {{time}} - {{event_title}}\n  - Flags: ⚠️ CONFLICT | ⚠️ EARLY (before 9 AM)\n\n---\n\n## Conflicts Detected\n[List overlapping events]\n\n## Early Morning Events (before 9 AM)\n[List early events]\n\n---\n\nNo events found.\n```\n\n## Notes\n- Times should be in CST (Central Time)\n- Merge duplicate events that appear on multiple calendars (same title, time, etc.)\n- Check for overlapping time ranges to flag conflicts\n- Flag events starting before 9:00 AM CST with ⚠️ EARLY",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 6 * * *",
+        "display": "every day at 6:00 AM"
+      },
+      "schedule_display": "every day at 6:00 AM",
+      "repeat": {
+        "times": null,
+        "completed": 1
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-11-28T12:51:42.411425-06:00",
+      "next_run_at": "2026-11-30T06:00:00-06:00",
+      "last_run_at": "2026-11-29T12:07:03.428409-06:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": null,
+      "failure_streak": 0,
+      "deliver": "discord",
+      "origin": null,
+      "enabled_toolsets": [
+        "mcp"
+      ],
+      "workdir": null,
+      "attach_to_session": false,
+      "timezone": "America/Chicago",
+      "fire_claim": null,
+      "canonical_completions": [
+        "9ed21f2296d44a3bb5585e0870585263"
+      ],
+      "last_delivery_reached_none": null,
+      "last_dispatch": {
+        "scheduled_at": "2026-11-29T06:00:00-06:00",
+        "dispatched_at": "2026-11-29T06:00:44.695262-06:00",
+        "lateness_seconds": 44.7,
+        "kind": "on_time"
+      }
+    }
+  ],
+  "updated_at": "2026-11-29T12:07:04.322684-06:00"
+}

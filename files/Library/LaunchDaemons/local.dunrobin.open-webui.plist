@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.dunrobin.open-webui</string>
+  <key>UserName</key>
+  <string>bots</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/bots/.open-webui</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/bots/.local/bin/open-webui</string>
+    <string>serve</string>
+    <string>--host</string>
+    <string>0.0.0.0</string>
+    <string>--port</string>
+    <string>8080</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/bots</string>
+    <key>DATA_DIR</key>
+    <string>/Users/bots/.open-webui</string>
+    <key>OLLAMA_BASE_URL</key>
+    <string>http://127.0.0.1:11434</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/bots/Library/Logs/open-webui.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/bots/Library/Logs/open-webui.log</string>
+</dict>
+</plist>

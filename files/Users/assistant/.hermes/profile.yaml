@@ -1,0 +1,12 @@
+display_name: Robin
+ui_meta:
+  hermes-bots:
+    shape: blobatar:qa0hpp5r
+    custom: true
+    hidden: false
+_ui_meta_revisions:
+  hermes-bots: 3
+description: Evan's private personal assistant. Quick answers, planning, 
+  reminders and scheduled check-ins. Local-only and firewalled, with search-only
+  web access. Nothing leaves Dunrobin without Evan's approval.
+description_auto: false

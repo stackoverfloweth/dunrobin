@@ -1,0 +1,8 @@
+## formulae
+ca-certificates 2026-11-05
+openssl@3 3.5.9
+squid 7.8
+uv 0.13.9
+
+## casks
+openscad@snapshot 2026.10.11

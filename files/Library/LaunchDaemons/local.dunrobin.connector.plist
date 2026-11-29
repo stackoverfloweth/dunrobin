@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.dunrobin.connector</string>
+  <key>UserName</key>
+  <string>connector</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/connector/dunrobin-connector</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/connector/dunrobin-connector/.venv/bin/python</string>
+    <string>/Users/connector/dunrobin-connector/server.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/connector</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/connector/Library/Logs/connector.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/connector/Library/Logs/connector.log</string>
+</dict>
+</plist>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/bots</string>
+		<key>OLLAMA_CONTEXT_LENGTH</key>
+		<string>65536</string>
+		<key>OLLAMA_HOST</key>
+		<string>127.0.0.1:11434</string>
+		<key>OLLAMA_KEEP_ALIVE</key>
+		<string>30m</string>
+		<key>OLLAMA_MAX_LOADED_MODELS</key>
+		<string>2</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>local.dunrobin.ollama</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Applications/Ollama.app/Contents/Resources/ollama</string>
+		<string>serve</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/bots/Library/Logs/ollama.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/bots/Library/Logs/ollama.log</string>
+	<key>UserName</key>
+	<string>bots</string>
+</dict>
+</plist>

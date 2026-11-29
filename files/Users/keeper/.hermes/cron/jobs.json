@@ -1,0 +1,66 @@
+{
+  "jobs": [
+    {
+      "id": "8a8a3b22e2d1",
+      "name": "Dunrobin Weekly Model Scout",
+      "prompt": "DUNROBIN WEEKLY MODEL SCOUTING REPORT\n\nROLE: You are Keeper's model scouting assistant. Research new open-weight models that could run on Dunrobin (Mac Studio M5 Ultra, 96 GB RAM, 84 GB GPU budget).\n\nCONTEXT - Dunrobin Specs:\n- Machine: Mac Studio M5 Ultra, 96 GB unified memory\n- GPU Budget: 84 GB (set via iogpu.wired_limit_mb=86016)\n- Current model: qwen3.5:122b-a10b (~80 GB, ~85 tok/s, 65K context)\n- Ollama runs official llama.cpp builds (not MLX)\n- Models must fit 84 GB GPU to run alongside OS/services\n\nCURRENT MODELS TO COMPARE AGAINST:\n1. qwen3.5:122b-a10b (80 GB, 100% GPU)\n   - Strengths: agentic tool use, coding, reasoning\n   - Weaknesses: no vision, large footprint\n\nRESEARCH TASK:\n1. Find new open-weight models released/updated since LAST REPORT (check job continuity for prior date) that fit 84 GB:\n   - Priority: Ollama library models\n   - Note which have MLX builds (better memory efficiency on Mac)\n   - Look for MoE models that might fit well\n   - Search: r/LocalLLaMA, HuggingFace trends, Ollama library, MLX model repo\n\n2. Compare candidates against qwen3.5:122b-a10b for:\n   - Agentic tool use\n   - Coding ability\n   - Reasoning\n   - Vision (if applicable)\n   - Use published benchmarks (LMSys, HuggingFace Open LLM Leaderboard, MMLU, GPQA)\n   - Cite sources with URLs\n\n3. Check for software updates:\n   - Ollama (https://github.com/ollama/ollama/releases) - note MLX support, known issue fixes\n   - Hermes Agent (https://github.com/NousResearch/hermes-agent/releases) - note fixes relevant to Dunrobin\n   - LiteLLM (https://github.com/BerriAI/litellm/releases) - note security fixes, gateway improvements\n\nOUTPUT FORMAT:\n\n## Models Found Since [last_report_date]\n\n### [Model Name]\n- Size: X GB\n- Source: Ollama / MLX / Other\n- Memory estimate: fits 84 GB? Y/N\n- Benchmarks: MMLU=X, GPQA=X (cite URL)\n- Vision: Yes/No\n- Comparison vs qwen3.5:122b: Better/Worse/Comparable for [agentic/coding/reasoning/vision]\n- Source URLs: [list]\n\n### [Model Name] (if more found)\n...\n\n## Software Updates\n\n### Ollama\n- Latest: vX.Y.Z (current: latest)\n- Changes: [security, MLX, fixes for known issues?]\n- Link: [URL]\n\n### Hermes Agent\n- Latest: vX.Y.Z\n- Changes: [relevant fixes?]\n- Link: [URL]\n\n### LiteLLM\n- Latest: vX.Y.Z\n- Changes: [security/gateway?]\n- Link: [URL]\n\n## Recommendation\n\n**Option A: No change**\n- Reasoning: [why current model remains optimal]\n\n**Option B: Worth evaluating**\n- Model: [name]\n- Reasoning: [why it's interesting but needs testing]\n- Test command: `ollama pull [model-name]`\n- Memory estimate: ~X GB GPU\n\n**Option C: Worth switching**\n- Model: [name]\n- Reasoning: [strong benchmarks, better value, fixes current weaknesses]\n- Switch command: `ollama pull [model-name]` (then update gateway config)\n- Memory estimate: ~X GB GPU\n\n---\nNOTE: Do NOT pull or switch models in this job. Only research and recommend.",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": [
+        "self"
+      ],
+      "schedule": {
+        "kind": "cron",
+        "expr": "40 8 * * 1",
+        "display": "every monday 8:40am"
+      },
+      "schedule_display": "every monday 8:40am",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-11-28T10:07:45.673586-06:00",
+      "next_run_at": "2026-11-30T08:40:00-06:00",
+      "last_run_at": "2026-11-28T10:12:24.476211-06:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": null,
+      "failure_streak": 0,
+      "deliver": "discord:1576267356508790935",
+      "origin": {
+        "platform": "discord",
+        "chat_id": "1576267652005888071",
+        "chat_name": "Dunrobin / #keeper / Give me a health check of Dunrobin.",
+        "thread_id": "1576267652005888071",
+        "user_id": "411725416085323776",
+        "scope_id": "1575181164971425903"
+      },
+      "enabled_toolsets": [
+        "web",
+        "memory"
+      ],
+      "workdir": null,
+      "timezone": "America/Chicago",
+      "wrap_response": true,
+      "fire_claim": null,
+      "canonical_completions": [
+        "0aafc613c5e9470798d523de69fd73b6"
+      ]
+    }
+  ],
+  "updated_at": "2026-11-28T10:12:25.988602-06:00"
+}

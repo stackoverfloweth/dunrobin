@@ -1,0 +1,19 @@
+model_list:
+  - model_name: local-main
+    litellm_params:
+      model: ollama_chat/qwen3.5:122b-a10b
+      api_base: http://127.0.0.1:11434
+  - model_name: local-small
+    litellm_params:
+      model: ollama_chat/gemma4:12b-mlx
+      api_base: http://127.0.0.1:11434
+  - model_name: openrouter/*
+    litellm_params:
+      model: openrouter/*
+      api_key: os.environ/OPENROUTER_API_KEY
+
+litellm_settings:
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

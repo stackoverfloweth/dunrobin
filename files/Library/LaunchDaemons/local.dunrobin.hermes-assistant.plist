@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>DDGS_PROXY</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>DISCORD_PROXY</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>HOME</key>
+		<string>/Users/assistant</string>
+		<key>HTTPS_PROXY</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>HTTP_PROXY</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>NO_PROXY</key>
+		<string>127.0.0.1,localhost</string>
+		<key>PATH</key>
+		<string>/Users/assistant/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>http_proxy</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>https_proxy</key>
+		<string>http://127.0.0.1:3128</string>
+		<key>no_proxy</key>
+		<string>127.0.0.1,localhost</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>local.dunrobin.hermes-assistant</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/assistant/.local/bin/hermes</string>
+		<string>gateway</string>
+		<string>run</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/assistant/Library/Logs/hermes-gateway.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/assistant/Library/Logs/hermes-gateway.log</string>
+	<key>UserName</key>
+	<string>assistant</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/assistant</string>
+</dict>
+</plist>
