@@ -4,7 +4,8 @@
 #   sudo dunrobin-deploy lookout --force      redeploy even if already current
 #   sudo dunrobin-deploy lookout --rollback   restore the previous install and restart
 #   sudo dunrobin-deploy connector            same for the connector (full diff shown; also restarts Robin)
-#   sudo dunrobin-deploy root                 compare root/sbin on main with /usr/local/sbin (never installs)
+#   sudo dunrobin-deploy root                 install the known root scripts from root/sbin (full diff shown)
+#   options: --ref <sha> deploy that exact commit (must be on main); --yes skip the prompt (used by dunrobin-deploy-request)
 # Install locations are hard-coded HERE (root-owned), never taken from the repo.
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -12,7 +13,17 @@ REMOTE=https://stackoverfloweth@github.com/stackoverfloweth/dunrobin.git
 ASKPASS=/usr/local/sbin/dunrobin-backup-askpass
 WORK=/var/db/dunrobin-deploy
 
-svc="${1:-}"; opt="${2:-}"
+svc="${1:-}"; shift || true
+opt=""; YES=0; REF=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force|--rollback) opt="$1" ;;
+    --yes) YES=1 ;;
+    --ref) REF="${2:-}"; shift ;;
+    *) echo "unknown option $1"; exit 2 ;;
+  esac
+  shift
+done
 case "$svc" in
   lookout)
     SRC=services/lookout; DEST=/usr/local/dunrobin/lookout; LABEL=local.dunrobin.lookout
@@ -22,8 +33,10 @@ case "$svc" in
     SRC=services/connector; DEST=/usr/local/dunrobin/connector; LABEL=local.dunrobin.connector
     RUNAS=connector; VENV=/Users/connector/dunrobin-connector/.venv; LOG=/Users/connector/Library/Logs/connector.log
     ALSO=local.dunrobin.hermes-assistant; SENSITIVE=1 ;;
-  root) SRC=root/sbin ;;
-  *) echo "usage: sudo dunrobin-deploy lookout|connector [--force|--rollback]   or   sudo dunrobin-deploy root"; exit 2 ;;
+  root)
+    SRC=root/sbin; DEST=/usr/local/sbin; LABEL=""; RUNAS=""; VENV=""; LOG=""; ALSO=""; SENSITIVE=1
+    ROOT_FILES="dunrobin-keeper dunrobin-apply dunrobin-heartbeat dunrobin-backup dunrobin-backup-askpass dunrobin-deploy dunrobin-deploy-request" ;;
+  *) echo "usage: sudo dunrobin-deploy lookout|connector|root [--force|--rollback|--ref <sha>|--yes]"; exit 2 ;;
 esac
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo"; exit 2; }
 
@@ -32,6 +45,12 @@ restart() {
   if [ -n "$ALSO" ]; then echo "--- restarting $ALSO (depends on $svc)"; launchctl kickstart -k "system/$ALSO"; fi
 }
 
+ROOTPREV=/var/db/dunrobin-deploy/root.prev
+if [ "$svc" = root ] && [ "$opt" = "--rollback" ]; then
+  [ -d "$ROOTPREV" ] || { echo "no previous root scripts to roll back to"; exit 1; }
+  for n in $ROOT_FILES; do [ -f "$ROOTPREV/$n" ] && cp -p "$ROOTPREV/$n" "/usr/local/sbin/$n"; done
+  echo "root scripts rolled back to $(cat "$ROOTPREV/.deployed" 2>/dev/null || echo unknown)"; exit 0
+fi
 if [ "$opt" = "--rollback" ]; then
   [ -d "$DEST.prev" ] || { echo "no previous install to roll back to"; exit 1; }
   rm -rf "$DEST.rollback-tmp"; mv "$DEST" "$DEST.rollback-tmp"; mv "$DEST.prev" "$DEST"; mv "$DEST.rollback-tmp" "$DEST.prev"
@@ -44,27 +63,18 @@ if [ ! -d "$WORK/repo/.git" ]; then
   git -c credential.helper= clone -q --branch main --single-branch "$REMOTE" "$WORK/repo"
 else
   git -C "$WORK/repo" -c credential.helper= fetch -q origin main
+  git -C "$WORK/repo" checkout -q --detach origin/main
   git -C "$WORK/repo" reset -q --hard origin/main
 fi
 cd "$WORK/repo"
+if [ -n "$REF" ]; then
+  git merge-base --is-ancestor "$REF" origin/main 2>/dev/null || { echo "$REF is not a commit on main"; exit 1; }
+  git checkout -q --detach "$REF"
+fi
 NEW=$(git rev-parse HEAD)
 [ -d "$SRC" ] || { echo "$SRC not found on main"; exit 1; }
-if [ "$svc" = root ]; then
-  # Root scripts are never installed from the repo automatically: show what differs and how to install.
-  echo "main is at ${NEW:0:8}. Comparing $SRC with /usr/local/sbin:"
-  same=1
-  for f in "$SRC"/*; do
-    n=$(basename "$f")
-    if ! cmp -s "$f" "/usr/local/sbin/$n"; then
-      same=0; echo; echo "=== $n differs:"; diff -u "/usr/local/sbin/$n" "$f" || true
-      echo "--- after reviewing, install with:"
-      echo "sudo install -o root -g wheel -m \$(stat -f %Lp /usr/local/sbin/$n 2>/dev/null || echo 700) $WORK/repo/$f /usr/local/sbin/$n"
-    fi
-  done
-  [ $same -eq 1 ] && echo "all root scripts match main."
-  exit 0
-fi
-OLD=$(cat "$DEST/.deployed" 2>/dev/null || echo none)
+DEPLOYED_FILE="$DEST/.deployed"; [ "$svc" = root ] && DEPLOYED_FILE=/var/db/dunrobin-deploy/root.deployed
+OLD=$(cat "$DEPLOYED_FILE" 2>/dev/null || echo none)
 [ -d "$SRC" ] || { echo "$SRC not found on main"; exit 1; }
 
 echo "Service: $svc   deployed: ${OLD:0:8}   main: ${NEW:0:8}"
@@ -72,13 +82,30 @@ if [ "$OLD" = "$NEW" ] && [ "$opt" != "--force" ]; then echo "already up to date
 if [ "$OLD" != none ] && git cat-file -e "$OLD" 2>/dev/null; then
   echo "--- commits:"; git log --oneline "$OLD..$NEW" -- "$SRC" || true
   echo "--- changes:"; git diff --stat "$OLD" "$NEW" -- "$SRC" || true
-  if [ "$SENSITIVE" = 1 ]; then echo "--- SECURITY-SENSITIVE SERVICE: full diff, read it before saying y:"; git --no-pager diff "$OLD" "$NEW" -- "$SRC" || true; fi
+  if [ "$SENSITIVE" = 1 ]; then echo "--- SECURITY-SENSITIVE: full diff, read it before saying y:"; git --no-pager diff "$OLD" "$NEW" -- "$SRC" || true; fi
+  if git diff --name-only "$OLD" "$NEW" -- "$SRC" | grep -q -E "dunrobin-deploy"; then echo "!!! This changes the deploy/approval system itself. Read those diffs especially carefully."; fi
 else
   echo "--- files to install:"; ls -la "$SRC"
 fi
-read -r -p "Deploy ${NEW:0:8} to $DEST and restart $LABEL? [y/N] " ans
-[ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "cancelled"; exit 1; }
+if [ "$YES" -ne 1 ]; then
+  read -r -p "Deploy ${NEW:0:8} to $DEST and restart $LABEL? [y/N] " ans
+  [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "cancelled"; exit 1; }
+fi
 
+if [ "$svc" = root ]; then
+  rm -rf "$ROOTPREV"; mkdir -p "$ROOTPREV"; chmod 700 "$ROOTPREV"
+  cp "$DEPLOYED_FILE" "$ROOTPREV/.deployed" 2>/dev/null || true
+  for n in $ROOT_FILES; do
+    [ -f "/usr/local/sbin/$n" ] && cp -p "/usr/local/sbin/$n" "$ROOTPREV/$n"
+    f="$SRC/$n"
+    { [ -f "$f" ] && [ ! -L "$f" ]; } || continue
+    cmp -s "$f" "/usr/local/sbin/$n" && continue
+    mode=$(stat -f %Lp "/usr/local/sbin/$n" 2>/dev/null || echo 700)
+    install -o root -g wheel -m "$mode" "$f" "/usr/local/sbin/$n" && echo "installed $n (mode $mode)"
+  done
+  for f in "$SRC"/*; do n=$(basename "$f"); case " $ROOT_FILES " in *" $n "*) ;; *) echo "skipped unknown file $n (not on the allowlist)";; esac; done
+  echo "$NEW" > "$DEPLOYED_FILE"; echo "root scripts at ${NEW:0:8}"; exit 0
+fi
 mkdir -p "$(dirname "$DEST")"
 rm -rf "$DEST.prev"; [ -d "$DEST" ] && cp -a "$DEST" "$DEST.prev"
 rm -rf "$DEST.new"; cp -R "$SRC" "$DEST.new"; find "$DEST.new" -type l -delete   # no symlinks from the repo

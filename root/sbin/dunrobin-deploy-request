@@ -1,0 +1,222 @@
+#!/usr/bin/python3 -I
+"""dunrobin-deploy-request: let Keeper request deploys that Evan approves with an authenticator code.
+
+  sudo -n /usr/local/sbin/dunrobin-deploy-request request lookout        pin main's current commit, post to #approvals
+  sudo -n /usr/local/sbin/dunrobin-deploy-request rollback lookout       request a rollback (also needs a code)
+  sudo -n /usr/local/sbin/dunrobin-deploy-request approve <id> <code>    Evan's 6-digit code -> deploy exactly the pinned commit
+  sudo -n /usr/local/sbin/dunrobin-deploy-request cancel <id>
+  sudo -n /usr/local/sbin/dunrobin-deploy-request status
+  sudo /usr/local/sbin/dunrobin-deploy-request setup                     (Evan, once) create the authenticator secret
+
+The authenticator secret is root-only, so the requester can never approve its own request.
+Services: lookout, connector, root (root installs only the known script names).
+"""
+import base64, hashlib, hmac, json, os, secrets, struct, subprocess, sys, time, urllib.request
+
+ALLOWED = {"lookout", "connector", "root"}
+SENSITIVE = {"connector": "⚠️ connector: guards Robin's email/calendar approvals. Read the full diff on GitHub before approving.",
+             "root": "⚠️ runs as ROOT on Dunrobin. Read the full diff on GitHub before approving."}
+DIR = "/var/db/dunrobin-deploy/requests"
+SECRET = "/usr/local/etc/dunrobin-deploy.totp"
+WEBHOOK = "/usr/local/etc/dunrobin-approvals.webhook"
+DEPLOY = "/usr/local/sbin/dunrobin-deploy"
+REPO = "/var/db/dunrobin-deploy/repo"
+GH = "https://github.com/stackoverfloweth/dunrobin"
+EVAN = "<@411725416085323776>"
+TTL = 30 * 60
+ENV = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "GIT_ASKPASS": "/usr/local/sbin/dunrobin-backup-askpass",
+       "GIT_TERMINAL_PROMPT": "0", "HOME": "/var/root"}
+
+
+def die(msg, code=1):
+    print(msg)
+    sys.exit(code)
+
+
+def post(text):
+    try:
+        url = open(WEBHOOK).read().strip()
+    except OSError:
+        print("(no #approvals webhook configured; not posted)")
+        return
+    data = json.dumps({"content": text[:1990], "flags": 4}).encode()
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "dunrobin"})
+    try:
+        urllib.request.urlopen(req, timeout=15).read()
+    except Exception as e:
+        print(f"(posting to #approvals failed: {e})")
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", REPO, *args], capture_output=True, text=True, env=ENV).stdout.strip()
+
+
+def fetch_main():
+    if not os.path.isdir(REPO + "/.git"):
+        subprocess.run(["git", "-c", "credential.helper=", "clone", "-q", "--branch", "main", "--single-branch",
+                        "https://stackoverfloweth@github.com/stackoverfloweth/dunrobin.git", REPO], env=ENV, check=True)
+    subprocess.run(["git", "-C", REPO, "-c", "credential.helper=", "fetch", "-q", "origin", "main"], env=ENV, check=True)
+    return git("rev-parse", "origin/main")
+
+
+def totp_ok(code, state):
+    try:
+        raw = open(SECRET).read().strip().replace(" ", "").upper()
+        key = base64.b32decode(raw + "=" * (-len(raw) % 8))
+    except OSError:
+        die("No authenticator secret yet. Evan must run: sudo /usr/local/sbin/dunrobin-deploy-request setup")
+    now = int(time.time() // 30)
+    for counter in (now - 1, now, now + 1):
+        if counter <= state.get("last_counter", 0):
+            continue
+        mac = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+        o = mac[-1] & 0x0F
+        val = (struct.unpack(">I", mac[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000
+        if hmac.compare_digest(f"{val:06d}", code):
+            state["last_counter"] = counter
+            return True
+    return False
+
+
+def load(path, default):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def main():
+    if os.geteuid() != 0:
+        die("must run as root (sudo -n)")
+    os.makedirs(DIR, mode=0o700, exist_ok=True)
+    args = sys.argv[1:]
+    if not args:
+        die(__doc__, 2)
+    cmd = args[0]
+    state_path = os.path.join(DIR, "_state.json")
+    state = load(state_path, {})
+
+    if cmd == "setup":
+        if os.environ.get("SUDO_USER", "") != "evansutherland":
+            die("setup can only be run by Evan (sudo from the evansutherland account).")
+        if os.path.exists(SECRET):
+            die("Secret already exists; not shown again. Delete it first to regenerate.")
+        s = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        with open(SECRET, "w") as f:
+            f.write(s + "\n")
+        os.chmod(SECRET, 0o600)
+        print("Add this to Apple Passwords as a new verification code entry named 'Dunrobin Deploy'"
+              " (6 digits, 30 seconds), then clear the screen:\n")
+        print("   ", " ".join(s[i:i + 4] for i in range(0, len(s), 4)))
+        return
+
+    if cmd in ("request", "rollback"):
+        if len(args) != 2 or args[1] not in ALLOWED:
+            die(f"usage: {cmd} <service>; allowed: {', '.join(sorted(ALLOWED))}", 2)
+        svc = args[1]
+        rid = secrets.token_hex(3)
+        req = {"id": rid, "action": cmd, "service": svc, "created": int(time.time())}
+        if cmd == "request":
+            new = fetch_main()
+            old = (open(f"/usr/local/dunrobin/{svc}/.deployed").read().strip()
+                   if os.path.exists(f"/usr/local/dunrobin/{svc}/.deployed") else "")
+            if old == new:
+                die(f"{svc} is already at main ({new[:8]}); nothing to deploy.")
+            path = "root/sbin" if svc == "root" else f"services/{svc}"
+            if svc == "root":
+                old = (open("/var/db/dunrobin-deploy/root.deployed").read().strip()
+                       if os.path.exists("/var/db/dunrobin-deploy/root.deployed") else "")
+                if old == new:
+                    die("root scripts are already at main; nothing to deploy.")
+            log = git("log", "--oneline", f"{old}..{new}", "--", path) if old else git("log", "--oneline", "-5", new, "--", path)
+            stat = git("diff", "--stat", old, new, "--", path) if old else ""
+            names = git("diff", "--name-only", old, new, "--", path) if old else ""
+            req.update({"sha": new, "old": old})
+            warn = SENSITIVE.get(svc, "")
+            if "dunrobin-deploy" in names:
+                warn += "\n🛑 This changes the deploy/approval system itself."
+            body = (f"{EVAN} **Keeper requests a deploy** · `{svc}` · request `{rid}`\n" + (warn + "\n" if warn else "") +
+                    f"`{old[:8] or 'none'}` → `{new[:8]}` · <{GH}/compare/{old or 'HEAD'}...{new}>\n"
+                    f"```\n{log or '(no commits touching this service)'}\n{stat}\n```"
+                    f"Approve by telling Keeper: `approve {rid} <code from Dunrobin Deploy>` (expires in 30 min).")
+        else:
+            body = (f"{EVAN} **Keeper requests a rollback** · `{svc}` · request `{rid}`\n"
+                    f"Restores the previous install and restarts it.\n"
+                    f"Approve by telling Keeper: `approve {rid} <code from Dunrobin Deploy>` (expires in 30 min).")
+        save(os.path.join(DIR, rid + ".json"), req)
+        post(body)
+        print(f"Request {rid} posted to #approvals. Ask Evan for the code, then run: approve {rid} <code>")
+        return
+
+    if cmd == "approve":
+        if len(args) != 3 or not args[2].isdigit() or len(args[2]) != 6:
+            die("usage: approve <id> <6-digit code>", 2)
+        rid, code = args[1], args[2]
+        if state.get("locked_until", 0) > time.time():
+            die("Too many wrong codes; approvals are locked for a few minutes.")
+        path = os.path.join(DIR, os.path.basename(rid) + ".json")
+        req = load(path, None)
+        if not req:
+            die(f"No pending request {rid}.")
+        if time.time() - req["created"] > TTL:
+            os.remove(path)
+            die(f"Request {rid} expired; request again.")
+        if not totp_ok(code, state):
+            state["fails"] = state.get("fails", 0) + 1
+            if state["fails"] >= 5:
+                state["fails"], state["locked_until"] = 0, time.time() + 15 * 60
+                post(f"{EVAN} ⚠️ 5 wrong deploy codes in a row; deploy approvals locked for 15 minutes.")
+            save(state_path, state)
+            die("Wrong or already-used code.")
+        state["fails"] = 0
+        save(state_path, state)
+        os.remove(path)
+        if req["action"] == "rollback":
+            argv = [DEPLOY, req["service"], "--rollback"]
+        else:
+            argv = [DEPLOY, req["service"], "--ref", req["sha"], "--yes"]
+        r = subprocess.run(argv, capture_output=True, text=True, env=ENV, cwd="/")
+        out = (r.stdout + r.stderr).strip()
+        print(out)
+        ok = r.returncode == 0
+        tail = "\n".join(out.splitlines()[-8:])
+        post(f"{'✅' if ok else '❌'} {req['action']} `{req['service']}` (request `{rid}`) "
+             f"{'done' if ok else 'FAILED'}\n```\n{tail}\n```")
+        sys.exit(r.returncode)
+
+    if cmd == "cancel":
+        path = os.path.join(DIR, os.path.basename(args[1] if len(args) > 1 else "") + ".json")
+        if os.path.exists(path):
+            os.remove(path)
+            post(f"Deploy request `{args[1]}` cancelled.")
+            print("cancelled")
+        else:
+            print("no such request")
+        return
+
+    if cmd == "status":
+        now = time.time()
+        found = False
+        for n in sorted(os.listdir(DIR)):
+            if n.endswith(".json") and not n.startswith("_"):
+                r = load(os.path.join(DIR, n), {})
+                left = int((TTL - (now - r.get("created", 0))) / 60)
+                print(f"{r.get('id')}: {r.get('action')} {r.get('service')} {r.get('sha', '')[:8]} ({max(left, 0)} min left)")
+                found = True
+        if not found:
+            print("no pending requests")
+        return
+
+    die(__doc__, 2)
+
+
+if __name__ == "__main__":
+    main()
