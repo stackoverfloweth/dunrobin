@@ -57,13 +57,15 @@ class State:
         d = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
         self.pred = Prediction(**d.get("prediction", {}))
         self.feed = d.get("feed", [])                       # [[message_id, posted_ts]]
+        self.thread_id = d.get("thread_id")                 # thread for current print, if any
         self.auto_pause = d.get("auto_pause", bool(SETTINGS.get("auto_pause", False)))
         self.sensitivity = float(d.get("sensitivity", SETTINGS.get("sensitivity", 1.0)))
 
     def save(self):
         tmp = STATE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps({"prediction": self.pred.to_dict(), "feed": self.feed,
-                                   "auto_pause": self.auto_pause, "sensitivity": self.sensitivity}))
+                                   "thread_id": self.thread_id, "auto_pause": self.auto_pause,
+                                   "sensitivity": self.sensitivity}))
         os.replace(tmp, STATE_FILE)
 
 
@@ -96,11 +98,21 @@ class Lookout(discord.Client):
     async def chan(self):
         return self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
 
-    async def post(self, text, image=None, view=None, mention=False, dm=False, dm_view=None):
+    async def post(self, text, image=None, view=None, mention=False, dm=False, dm_view=None, thread=False):
         files = (lambda: [discord.File(io.BytesIO(image), "printer.jpg")]) if image else (lambda: [])
         content = (f"<@{OWNER}> " if mention else "") + text
-        msg = await (await self.chan()).send(content, files=files(), view=view or discord.utils.MISSING,
-                                             allowed_mentions=discord.AllowedMentions(users=True))
+        channel = await self.chan()
+        if thread and self.st.thread_id:
+            dest = channel.get_thread(self.st.thread_id)
+            if dest:
+                msg = await dest.send(content, files=files(), view=view or discord.utils.MISSING,
+                                      allowed_mentions=discord.AllowedMentions(users=True))
+            else:
+                msg = await channel.send(content, files=files(), view=view or discord.utils.MISSING,
+                                         allowed_mentions=discord.AllowedMentions(users=True))
+        else:
+            msg = await channel.send(content, files=files(), view=view or discord.utils.MISSING,
+                                     allowed_mentions=discord.AllowedMentions(users=True))
         if dm:
             try:
                 user = self.get_user(OWNER) or await self.fetch_user(OWNER)
@@ -133,6 +145,18 @@ class Lookout(discord.Client):
             return img.rotate(rot, expand=True) if rot else img
         except Exception as e:
             log("snapshot failed:", type(e).__name__, e)
+            return None
+
+    async def start_thread(self, fname):
+        """Create a new thread for this print job and store its ID."""
+        channel = await self.chan()
+        try:
+            thread = await channel.create_thread(name=f"print-{fname}")
+            self.st.thread_id = thread.id
+            self.st.save()
+            return thread.id
+        except Exception as e:
+            log("failed to create thread:", e)
             return None
 
     @staticmethod
@@ -238,12 +262,12 @@ class Lookout(discord.Client):
                 except Exception as e:
                     text += f"\n⚠️ Auto-pause failed: {e}"
             await self.post(text, image=annotate(img, dets), view=AlertView(self), mention=True,
-                            dm=bool(SETTINGS.get("dm_alerts", True)), dm_view=AlertView(self))
+                            dm=bool(SETTINGS.get("dm_alerts", True)), dm_view=AlertView(self), thread=True)
 
         if now - self.last_feed >= int(SETTINGS.get("feed_interval_s", 300)):
             self.last_feed = now
             msg = await self.post(f"🖨️ {self.summary()} · score {pr.adjusted(self.st.sensitivity):.2f}",
-                                  image=self.jpeg(img))
+                                  image=self.jpeg(img), thread=True)
             self.st.feed.append([msg.id, now])
             self.st.save()
 
@@ -253,25 +277,34 @@ class Lookout(discord.Client):
             self.st.pred.new_print()
             self.max_adj, self.muted_until, self.last_alert, self.last_feed = 0.0, 0.0, 0.0, 0.0
             self.st.save()
+            # Create a thread for this print job
+            thread_id = await self.start_thread(fname)
+            # Post the initial message to the main channel (thread won't exist yet)
             await self.post(f"▶️ Print started: `{fname}`")
         elif state == "printing" and prev == "paused":
             self.paused_by_lookout = False
-            await self.post(f"▶️ Resumed: `{fname}`")
+            await self.post(f"▶️ Resumed: `{fname}`", thread=True)
         elif state == "paused":
             img = await self.snapshot()
             who = " by Lookout" if self.paused_by_lookout else ""
-            await self.post(f"⏸️ Paused{who}: `{fname}`\n{self.summary()}", image=self.jpeg(img) if img else None)
+            await self.post(f"⏸️ Paused{who}: `{fname}`\n{self.summary()}", image=self.jpeg(img) if img else None, thread=True)
         elif state == "complete":
             img = await self.snapshot()
             frames = self.st.pred.current_frame_num
             det = (f"highest failure score {self.max_adj:.2f} over {frames} checks" if frames
                    else "no failure detection: the camera was down")
             await self.post(f"✅ Finished `{fname}` in {fmt_dur(p.get('print_duration'))} ({det}).",
-                            image=self.jpeg(img) if img else None)
+                            image=self.jpeg(img) if img else None, thread=True, mention=True)
+            self.st.thread_id = None
+            self.st.save()
         elif state == "cancelled":
-            await self.post(f"⏹️ Cancelled: `{fname}`")
+            await self.post(f"⏹️ Cancelled: `{fname}`", thread=True, mention=True)
+            self.st.thread_id = None
+            self.st.save()
         elif state == "error":
             await self.post(f"⚠️ Printer error: {p.get('message') or 'unknown'}", mention=True, dm=True)
+            self.st.thread_id = None
+            self.st.save()
 
     async def cleanup(self):
         """Delete feed snapshots older than the retention window."""
