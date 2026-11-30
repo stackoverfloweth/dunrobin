@@ -56,7 +56,7 @@ class State:
     def __init__(self):
         d = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
         self.pred = Prediction(**d.get("prediction", {}))
-        self.feed = d.get("feed", [])                       # [[message_id, posted_ts]]
+        self.feed = d.get("feed", [])                       # [[cid, mid, ts]] or old [[mid, ts]]
         self.thread_id = d.get("thread_id")                 # thread for current print, if any
         self.auto_pause = d.get("auto_pause", bool(SETTINGS.get("auto_pause", False)))
         self.sensitivity = float(d.get("sensitivity", SETTINGS.get("sensitivity", 1.0)))
@@ -102,9 +102,10 @@ class Lookout(discord.Client):
         files = (lambda: [discord.File(io.BytesIO(image), "printer.jpg")]) if image else (lambda: [])
         content = (f"<@{OWNER}> " if mention else "") + text
         channel = await self.chan()
+        # Choose destination once
         if thread and self.st.thread_id:
-            dest = channel.get_thread(self.st.thread_id)
-            if dest:
+            dest = self.get_channel(self.st.thread_id) or await self.fetch_channel(self.st.thread_id)
+            if dest and isinstance(dest, discord.abc.Messageable):
                 msg = await dest.send(content, files=files(), view=view or discord.utils.MISSING,
                                       allowed_mentions=discord.AllowedMentions(users=True))
             else:
@@ -148,10 +149,14 @@ class Lookout(discord.Client):
             return None
 
     async def start_thread(self, fname):
-        """Create a new thread for this print job and store its ID."""
+        """Create a new thread for this print job from the print-start message."""
         channel = await self.chan()
         try:
-            thread = await channel.create_thread(name=f"print-{fname}")
+            # Post to main channel first
+            msg = await channel.send(f"▶️ Print started: `{fname}`")
+            # Create thread from that message
+            thread_name = f"print-{fname[:100]}" if len(fname) > 100 else f"print-{fname}"
+            thread = await msg.create_thread(name=thread_name, auto_archive_duration=1440)
             self.st.thread_id = thread.id
             self.st.save()
             return thread.id
@@ -268,7 +273,9 @@ class Lookout(discord.Client):
             self.last_feed = now
             msg = await self.post(f"🖨️ {self.summary()} · score {pr.adjusted(self.st.sensitivity):.2f}",
                                   image=self.jpeg(img), thread=True)
-            self.st.feed.append([msg.id, now])
+            # Store [channel_id, message_id, ts]; channel_id is thread_id if in thread, else CHANNEL_ID
+            ch_id = self.st.thread_id if self.st.thread_id else CHANNEL_ID
+            self.st.feed.append([ch_id, msg.id, now])
             self.st.save()
 
     async def on_transition(self, prev, state, fname, p):
@@ -277,10 +284,8 @@ class Lookout(discord.Client):
             self.st.pred.new_print()
             self.max_adj, self.muted_until, self.last_alert, self.last_feed = 0.0, 0.0, 0.0, 0.0
             self.st.save()
-            # Create a thread for this print job
-            thread_id = await self.start_thread(fname)
-            # Post the initial message to the main channel (thread won't exist yet)
-            await self.post(f"▶️ Print started: `{fname}`")
+            # start_thread posts "Print started" to main channel and creates the thread
+            await self.start_thread(fname)
         elif state == "printing" and prev == "paused":
             self.paused_by_lookout = False
             await self.post(f"▶️ Resumed: `{fname}`", thread=True)
@@ -312,17 +317,23 @@ class Lookout(discord.Client):
         keep = 3600 * float(SETTINGS.get("feed_retention_h", 24))
         while not self.is_closed():
             try:
-                ch, now, left = await self.chan(), time.time(), []
-                for mid, ts in self.st.feed:
+                now, left = time.time(), []
+                for entry in self.st.feed:
+                    # Handle old format [mid, ts] and new format [cid, mid, ts]
+                    if len(entry) == 3:
+                        cid, mid, ts = entry
+                    else:
+                        cid, mid, ts = CHANNEL_ID, entry[0], entry[1]
                     if now - ts > keep:
                         try:
-                            await ch.get_partial_message(mid).delete()
+                            dest = self.get_channel(cid) or await self.fetch_channel(cid)
+                            await dest.get_partial_message(mid).delete()
                         except discord.NotFound:
                             pass
                         except discord.HTTPException as e:
-                            log("delete failed:", e); left.append([mid, ts])
+                            log("delete failed:", e); left.append(entry)
                     else:
-                        left.append([mid, ts])
+                        left.append(entry)
                 if len(left) != len(self.st.feed):
                     self.st.feed = left
                     self.st.save()
