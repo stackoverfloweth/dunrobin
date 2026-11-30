@@ -155,7 +155,7 @@ class Lookout(discord.Client):
             msg = await channel.send(f"▶️ Print started: `{fname}`")
             # Create thread from that message
             thread_name = (f"print-{fname}")[:100]
-            thread = await msg.create_thread(name=thread_name, auto_archive_duration=1440)
+            thread = await msg.create_thread(name=thread_name, auto_archive_duration=10080)
             self.st.thread_id = thread.id
             self.st.save()
             return thread.id
