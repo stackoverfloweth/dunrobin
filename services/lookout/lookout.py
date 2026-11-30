@@ -102,18 +102,17 @@ class Lookout(discord.Client):
         files = (lambda: [discord.File(io.BytesIO(image), "printer.jpg")]) if image else (lambda: [])
         content = (f"<@{OWNER}> " if mention else "") + text
         channel = await self.chan()
-        # Choose destination once
+        # Pick destination, falling back to main channel on any error
+        dest = channel
         if thread and self.st.thread_id:
-            dest = self.get_channel(self.st.thread_id) or await self.fetch_channel(self.st.thread_id)
-            if dest and isinstance(dest, discord.abc.Messageable):
-                msg = await dest.send(content, files=files(), view=view or discord.utils.MISSING,
-                                      allowed_mentions=discord.AllowedMentions(users=True))
-            else:
-                msg = await channel.send(content, files=files(), view=view or discord.utils.MISSING,
-                                         allowed_mentions=discord.AllowedMentions(users=True))
-        else:
-            msg = await channel.send(content, files=files(), view=view or discord.utils.MISSING,
-                                     allowed_mentions=discord.AllowedMentions(users=True))
+            try:
+                _dest = self.get_channel(self.st.thread_id) or await self.fetch_channel(self.st.thread_id)
+                if _dest and isinstance(_dest, discord.abc.Messageable):
+                    dest = _dest
+            except Exception:
+                pass  # fall back to main channel
+        msg = await dest.send(content, files=files(), view=view or discord.utils.MISSING,
+                              allowed_mentions=discord.AllowedMentions(users=True))
         if dm:
             try:
                 user = self.get_user(OWNER) or await self.fetch_user(OWNER)
@@ -155,7 +154,7 @@ class Lookout(discord.Client):
             # Post to main channel first
             msg = await channel.send(f"▶️ Print started: `{fname}`")
             # Create thread from that message
-            thread_name = f"print-{fname[:100]}" if len(fname) > 100 else f"print-{fname}"
+            thread_name = (f"print-{fname}")[:100]
             thread = await msg.create_thread(name=thread_name, auto_archive_duration=1440)
             self.st.thread_id = thread.id
             self.st.save()
@@ -274,8 +273,7 @@ class Lookout(discord.Client):
             msg = await self.post(f"🖨️ {self.summary()} · score {pr.adjusted(self.st.sensitivity):.2f}",
                                   image=self.jpeg(img), thread=True)
             # Store [channel_id, message_id, ts]; channel_id is thread_id if in thread, else CHANNEL_ID
-            ch_id = self.st.thread_id if self.st.thread_id else CHANNEL_ID
-            self.st.feed.append([ch_id, msg.id, now])
+            self.st.feed.append([msg.channel.id, msg.id, now])
             self.st.save()
 
     async def on_transition(self, prev, state, fname, p):
