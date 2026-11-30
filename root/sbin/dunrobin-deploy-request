@@ -6,9 +6,9 @@
   sudo -n /usr/local/sbin/dunrobin-deploy-request approve <id> <code>    Evan's 6-digit code -> deploy exactly the pinned commit
   sudo -n /usr/local/sbin/dunrobin-deploy-request cancel <id>
   sudo -n /usr/local/sbin/dunrobin-deploy-request status
-  sudo /usr/local/sbin/dunrobin-deploy-request setup                     (Evan, once) create the authenticator secret
 
-The authenticator secret is root-only, so the requester can never approve its own request.
+Codes come from the same authenticator entry as Robin's connector approvals; its secret is unreadable by Keeper,
+so the requester can never approve its own request.
 Services: lookout, connector, root (root installs only the known script names).
 """
 import base64, hashlib, hmac, json, os, secrets, struct, subprocess, sys, time, urllib.request
@@ -17,8 +17,8 @@ ALLOWED = {"lookout", "connector", "root"}
 SENSITIVE = {"connector": "⚠️ connector: guards Robin's email/calendar approvals. Read the full diff on GitHub before approving.",
              "root": "⚠️ runs as ROOT on Dunrobin. Read the full diff on GitHub before approving."}
 DIR = "/var/db/dunrobin-deploy/requests"
-SECRET = "/usr/local/etc/dunrobin-deploy.totp"
-WEBHOOK = "/usr/local/etc/dunrobin-approvals.webhook"
+SECRET = "/Users/connector/dunrobin-connector/totp.secret"      # shared with the connector (same Apple Passwords entry)
+WEBHOOK = "/Users/connector/dunrobin-connector/webhook.url"     # the connector's #approvals webhook
 DEPLOY = "/usr/local/sbin/dunrobin-deploy"
 REPO = "/var/db/dunrobin-deploy/repo"
 GH = "https://github.com/stackoverfloweth/dunrobin"
@@ -39,7 +39,7 @@ def post(text):
     except OSError:
         print("(no #approvals webhook configured; not posted)")
         return
-    data = json.dumps({"content": text[:1990], "flags": 4}).encode()
+    data = json.dumps({"content": text[:1990], "flags": 4, "username": "Dunrobin Deploy"}).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "dunrobin"})
     try:
         urllib.request.urlopen(req, timeout=15).read()
@@ -64,7 +64,7 @@ def totp_ok(code, state):
         raw = open(SECRET).read().strip().replace(" ", "").upper()
         key = base64.b32decode(raw + "=" * (-len(raw) % 8))
     except OSError:
-        die("No authenticator secret yet. Evan must run: sudo /usr/local/sbin/dunrobin-deploy-request setup")
+        die("Can't read the connector's authenticator secret.")
     now = int(time.time() // 30)
     for counter in (now - 1, now, now + 1):
         if counter <= state.get("last_counter", 0):
@@ -104,20 +104,6 @@ def main():
     state_path = os.path.join(DIR, "_state.json")
     state = load(state_path, {})
 
-    if cmd == "setup":
-        if os.environ.get("SUDO_USER", "") != "evansutherland":
-            die("setup can only be run by Evan (sudo from the evansutherland account).")
-        if os.path.exists(SECRET):
-            die("Secret already exists; not shown again. Delete it first to regenerate.")
-        s = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
-        with open(SECRET, "w") as f:
-            f.write(s + "\n")
-        os.chmod(SECRET, 0o600)
-        print("Add this to Apple Passwords as a new verification code entry named 'Dunrobin Deploy'"
-              " (6 digits, 30 seconds), then clear the screen:\n")
-        print("   ", " ".join(s[i:i + 4] for i in range(0, len(s), 4)))
-        return
-
     if cmd in ("request", "rollback"):
         if len(args) != 2 or args[1] not in ALLOWED:
             die(f"usage: {cmd} <service>; allowed: {', '.join(sorted(ALLOWED))}", 2)
@@ -146,11 +132,11 @@ def main():
             body = (f"{EVAN} **Keeper requests a deploy** · `{svc}` · request `{rid}`\n" + (warn + "\n" if warn else "") +
                     f"`{old[:8] or 'none'}` → `{new[:8]}` · <{GH}/compare/{old or 'HEAD'}...{new}>\n"
                     f"```\n{log or '(no commits touching this service)'}\n{stat}\n```"
-                    f"Approve by telling Keeper: `approve {rid} <code from Dunrobin Deploy>` (expires in 30 min).")
+                    f"Approve by telling Keeper: `approve {rid} <code from your Dunrobin authenticator>` (expires in 30 min).")
         else:
             body = (f"{EVAN} **Keeper requests a rollback** · `{svc}` · request `{rid}`\n"
                     f"Restores the previous install and restarts it.\n"
-                    f"Approve by telling Keeper: `approve {rid} <code from Dunrobin Deploy>` (expires in 30 min).")
+                    f"Approve by telling Keeper: `approve {rid} <code from your Dunrobin authenticator>` (expires in 30 min).")
         save(os.path.join(DIR, rid + ".json"), req)
         post(body)
         print(f"Request {rid} posted to #approvals. Ask Evan for the code, then run: approve {rid} <code>")
