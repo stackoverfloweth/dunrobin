@@ -113,7 +113,17 @@ rm -rf "$DEST"; mv "$DEST.new" "$DEST"
 chown -R root:wheel "$DEST"; chmod -R u=rwX,go=rX "$DEST"
 echo "$NEW" > "$DEST/.deployed"
 cd /   # pip as $RUNAS must not start in a root-only folder
-if ! cmp -s "$DEST/requirements.txt" "$DEST.prev/requirements.txt" 2>/dev/null && [ -f "$DEST/requirements.txt" ]; then
-  echo "requirements changed: installing"; sudo -H -u "$RUNAS" "$VENV/bin/pip" install -q -r "$DEST/requirements.txt"
+if [ ! -f "$DEST.prev/requirements.txt" ]; then
+  echo "first deploy of $svc: keeping its existing environment (dependencies not reinstalled)"
+elif [ -f "$DEST/requirements.txt" ] && ! cmp -s "$DEST/requirements.txt" "$DEST.prev/requirements.txt"; then
+  echo "requirements changed: installing into $VENV"
+  UV=""; for c in /opt/homebrew/bin/uv "/Users/$RUNAS/.local/bin/uv"; do [ -x "$c" ] && UV="$c" && break; done
+  if "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
+    sudo -H -u "$RUNAS" "$VENV/bin/python" -m pip install -q -r "$DEST/requirements.txt"
+  elif [ -n "$UV" ]; then
+    sudo -H -u "$RUNAS" "$UV" pip install -q --python "$VENV/bin/python" -r "$DEST/requirements.txt"
+  else
+    echo "!!! no pip or uv for $VENV; install dependencies by hand, then restart $LABEL"; exit 1
+  fi
 fi
 echo "installed ${NEW:0:8}"; restart
