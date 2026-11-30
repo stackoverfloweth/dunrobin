@@ -54,7 +54,6 @@ grab /Users/coders/.hermes/config.yaml /Users/coders/.gitconfig
 for d in /Users/coders/.hermes/profiles/*/; do grab "${d}config.yaml" "${d}SOUL.md" "${d}profile.yaml"; done
 for f in /Users/*/.hermes/cron/jobs.json /Users/*/.hermes/profiles/*/cron/jobs.json; do [ -f "$f" ] && grab "$f"; done
 C=/Users/connector/dunrobin-connector
-grab $C/server.py $C/auth.py $C/add_icloud.py $C/setup_secrets.py $C/requirements.txt
 LK=/Users/lookout/lookout
 grab $LK/lookout.py $LK/detector.py $LK/settings.json $LK/requirements.txt $LK/model.url $LK/model.sha256
 # Never collected: .env files, secrets.env/safe.env, tokens/, accounts.json, client_secret.json,
