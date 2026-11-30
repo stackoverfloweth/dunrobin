@@ -1,0 +1,20 @@
+# Defanged default profile: exists only to host the gateway for the coding-team profiles.
+model:
+  provider: dunrobin
+  default: local-main
+  api_mode: chat_completions
+providers:
+  dunrobin:
+    api: http://127.0.0.1:4001/v1
+    api_key: <REDACTED>
+    discover_models: false
+    models:
+      local-main:
+        context_length: 65536
+platform_toolsets:
+  cli: [clarify]
+  discord: [clarify]
+auth:
+  adopt_external_logins: false
+gateway:
+  multiplex_profiles: true

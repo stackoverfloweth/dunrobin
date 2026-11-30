@@ -1,0 +1,77 @@
+model:
+  provider: dunrobin
+  default: local-main
+  api_mode: chat_completions
+providers:
+  dunrobin:
+    api: http://127.0.0.1:4000/v1
+    api_key: <REDACTED>
+    session_affinity_header: x-litellm-session-id
+    discover_models: false
+    models:
+      local-main:
+        context_length: 65536
+      local-small:
+        context_length: 65536
+      openrouter/anthropic/claude-sonnet-5.5:
+        context_length: 200000
+      openrouter/anthropic/claude-opus-5.5:
+        context_length: 200000
+model_aliases:
+  claude:
+    model: openrouter/anthropic/claude-sonnet-5.5
+    provider: dunrobin
+  opus:
+    model: openrouter/anthropic/claude-opus-5.5
+    provider: dunrobin
+agent:
+  max_turns: 200
+platform_toolsets:
+  cli: [terminal, file, web, memory, todo, clarify, session_search]
+  discord: [terminal, file, web, memory, todo, clarify, session_search]
+web:
+  search_backend: ddgs
+tools:
+  tool_search:
+    enabled: "off"
+terminal:
+  backend: local
+  cwd: /Users/coders/work
+discord:
+  free_response_auto_thread: true
+approvals:
+  deny:
+    - "*gh pr review*"
+    - "*gh pr comment*"
+    - "*gh pr merge*"
+    - "*gh pr close*"
+    - "*gh pr edit*"
+    - "*gh pr ready*"
+    - "*gh issue comment*"
+    - "*gh issue create*"
+    - "*gh issue close*"
+    - "*gh issue edit*"
+    - "*gh api*"
+    - "*api.github.com*"
+    - "*gh release*"
+    - "*gh secret*"
+    - "*gh variable*"
+    - "*gh repo delete*"
+    - "*gh repo edit*"
+    - "*gh repo rename*"
+    - "*gh repo archive*"
+    - "*gh workflow run*"
+    - "*gh auth*"
+    - "*hosts.yml*"
+    - "*.git-credentials*"
+    - "*git push*--force*"
+    - "*git push*-f *"
+    - "*git push* -f"
+    - "*git push*--delete*"
+    - "*git push*--mirror*"
+    - "*git push* main"
+    - "*git push* master"
+    - "*git push*:main*"
+    - "*git push*:master*"
+    - "*git push* main *"
+    - "*git push* master *"

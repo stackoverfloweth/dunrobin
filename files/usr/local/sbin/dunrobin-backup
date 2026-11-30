@@ -50,9 +50,13 @@ grab /Users/bots/.hermes/config.yaml /Users/bots/.hermes/SOUL.md
 for d in /Users/bots/.hermes/profiles/*/; do grab "${d}config.yaml" "${d}SOUL.md"; done
 grab /Users/assistant/.hermes/config.yaml /Users/assistant/.hermes/SOUL.md /Users/assistant/.hermes/profile.yaml /Users/assistant/.zshenv
 grab /Users/keeper/.hermes/config.yaml /Users/keeper/.hermes/SOUL.md
+grab /Users/coders/.hermes/config.yaml /Users/coders/.gitconfig
+for d in /Users/coders/.hermes/profiles/*/; do grab "${d}config.yaml" "${d}SOUL.md" "${d}profile.yaml"; done
 for f in /Users/*/.hermes/cron/jobs.json /Users/*/.hermes/profiles/*/cron/jobs.json; do [ -f "$f" ] && grab "$f"; done
 C=/Users/connector/dunrobin-connector
 grab $C/server.py $C/auth.py $C/add_icloud.py $C/setup_secrets.py $C/requirements.txt
+LK=/Users/lookout/lookout
+grab $LK/lookout.py $LK/detector.py $LK/settings.json $LK/requirements.txt $LK/model.url $LK/model.sha256
 # Never collected: .env files, secrets.env/safe.env, tokens/, accounts.json, client_secret.json,
 # bearer.token, totp.secret, webhook files, .git-credentials, audit logs, memories, sessions.
 
@@ -62,7 +66,7 @@ grab $C/server.py $C/auth.py $C/add_icloud.py $C/setup_secrets.py $C/requirement
     echo; echo "## sysctl"; sysctl iogpu.wired_limit_mb 2>/dev/null
     echo; echo "## pmset"; pmset -g 2>/dev/null
     echo; echo "## Dunrobin users (name uid home shell)"
-    for u in evansutherland bots assistant gateway keeper connector; do
+    for u in evansutherland bots assistant gateway keeper connector lookout coders; do
         printf '%s %s %s %s\n' "$u" "$(id -u "$u" 2>/dev/null)" \
             "$(dscl . -read /Users/"$u" NFSHomeDirectory 2>/dev/null | awk '{print $2}')" \
             "$(dscl . -read /Users/"$u" UserShell 2>/dev/null | awk '{print $2}')"
@@ -140,7 +144,7 @@ def add(v):
     secrets.add(v)
 SECRET_ENV = <REDACTED>
 for f in (glob.glob("/Users/*/.hermes/.env") + glob.glob("/Users/*/.hermes/profiles/*/.env")
-          + glob.glob("/Users/gateway/litellm/*.env")):
+          + glob.glob("/Users/gateway/litellm/*.env") + glob.glob("/Users/lookout/lookout/.env")):
     try:
         for ln in open(f, errors="ignore"):
             if "=" in ln and not ln.lstrip().startswith("#"):
@@ -150,7 +154,8 @@ for f in (glob.glob("/Users/*/.hermes/.env") + glob.glob("/Users/*/.hermes/profi
 for f in (glob.glob("/Users/connector/dunrobin-connector/*.token") + glob.glob("/Users/connector/dunrobin-connector/*.secret")
           + glob.glob("/Users/connector/dunrobin-connector/webhook.url") + glob.glob("/Users/connector/dunrobin-connector/tokens/*")
           + glob.glob("/usr/local/etc/*") + glob.glob("/Users/bots/.hermes/profiles/*/home/.discord-webhook")
-          + glob.glob("/Users/bots/.hermes/profiles/*/home/.git-credentials")):
+          + glob.glob("/Users/bots/.hermes/profiles/*/home/.git-credentials")
+          + glob.glob("/Users/coders/.config/gh/hosts.yml")):
     try:
         txt = open(f, errors="ignore").read()
         try:

@@ -1,4 +1,4 @@
-# Generated 2026-11-29 13:00 CST
+# Generated 2026-11-30 03:17 CST
 ProductName:		macOS
 ProductVersion:		27.2.1
 BuildVersion:		26B131
@@ -16,7 +16,7 @@ Currently in use:
  powernap             1
  networkoversleep     0
  disksleep            0
- sleep                0 (sleep prevented by runningboardd, runningboardd)
+ sleep                0
  ttyskeepawake        1
  displaysleep         10
  tcpkeepalive         1
@@ -30,6 +30,8 @@ assistant 504 /Users/assistant /bin/zsh
 gateway 503 /Users/gateway /bin/zsh
 keeper 505 /Users/keeper /bin/zsh
 connector 506 /Users/connector /bin/zsh
+lookout 507 /Users/lookout /usr/bin/false
+coders 508 /Users/coders /bin/zsh
 
 ## SMB shares
 name:		work

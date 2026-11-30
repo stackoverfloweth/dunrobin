@@ -51,6 +51,8 @@ check_http squid   "Squid proxy :3128"  http://127.0.0.1:3128/               "su
 check_daemon hbots "Hermes bots gateway (researcher, Forge)" local.dunrobin.hermes-bots
 check_daemon hasst "Hermes Robin gateway"                     local.dunrobin.hermes-assistant
 check_daemon hkeep "Hermes Keeper gateway"                    local.dunrobin.hermes-keeper
+check_daemon lookout "Lookout printer bot"                    local.dunrobin.lookout
+check_daemon hcoders "Hermes coding team gateway"             local.dunrobin.hermes-coders
 
 # Robin's network jail
 if pfctl -s info 2>/dev/null | grep -q "Status: Enabled" \

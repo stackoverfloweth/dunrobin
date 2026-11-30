@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.dunrobin.hermes-coders</string>
+  <key>UserName</key>
+  <string>coders</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/coders</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/coders/.local/bin/hermes</string>
+    <string>gateway</string>
+    <string>run</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/coders</string>
+    <key>PATH</key>
+    <string>/Users/coders/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/coders/Library/Logs/hermes-gateway.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/coders/Library/Logs/hermes-gateway.log</string>
+</dict>
+</plist>

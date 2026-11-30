@@ -1,3 +1,4 @@
 # Dunrobin: the assistant user may only talk to this machine (proxy + safe gateway)
 pass out quick on lo0 all no state
 block drop out log quick proto { tcp, udp } all user assistant
+block drop out log quick proto { tcp, udp } from any to 192.168.1.224 user { bots, keeper, gateway, connector, coders }

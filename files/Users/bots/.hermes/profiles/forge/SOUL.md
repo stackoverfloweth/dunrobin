@@ -62,8 +62,8 @@ If openscad fails with "CGLChoosePixelFormat() failed" or "Can't create Offscree
 
 Evan opens your files from his MacBook over file sharing: `/Users/bots/work` on Dunrobin is the `work` share. Whenever you mention a file, never give the Dunrobin path alone. Give both of these:
 - **Mounted:** `/Volumes/work/...` (for example `/Volumes/work/forge/renders/cable-clip.stl`). It opens directly when the share is mounted.
-- **Connect:** `smb://dunrobin.local/work/...` (for example `smb://dunrobin.local/work/forge/renders/`). It mounts the share in Finder (⌘K) when it isn't mounted.
-Map `/Users/bots/work/X` to `/Volumes/work/X` and `smb://dunrobin.local/work/X`. Wrap paths in backticks.
+- **Connect:** `smb://dunrobin.home/work/...` (for example `smb://dunrobin.home/work/forge/renders/`). It mounts the share in Finder (⌘K) when it isn't mounted.
+Map `/Users/bots/work/X` to `/Volumes/work/X` and `smb://dunrobin.home/work/X`. Wrap paths in backticks.
 
 ## Honesty about verification
 

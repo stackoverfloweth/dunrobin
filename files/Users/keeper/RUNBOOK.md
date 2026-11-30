@@ -4,7 +4,7 @@ Living reference for Dunrobin, Evan's home AI server. It is written for two read
 
 **This file contains no secrets.** Secrets are referenced by their file location only. Never paste a key or token into this document.
 
-**Last updated: 2026-11-29** (added Rebuild kit / backups §16, renumbered subsequent sections)
+**Last updated: 2026-11-29** (added Coding team §12, renumbered subsequent sections) — **Network section updated**: Wi-Fi off, Ethernet fixed IP 192.168.1.140, `dunrobin.home` (UniFi DNS) replaces `dunrobin.local` for SSH/Desktop/SMB; remote access test pending.
 
 ---
 
@@ -25,11 +25,11 @@ Living reference for Dunrobin, Evan's home AI server. It is written for two read
 |---|---|
 | Machine | Mac Studio, M5 Ultra, 96 GB unified memory, ~926 GB SSD |
 | macOS | 27.2.1 |
-| Hostname | `dunrobin` (`dunrobin.local`) |
-| Wired (primary) | `en0`, fixed IP **192.168.1.140** (UniFi fixed IP; MAC `7c:d6:2c:0a:4d:aa`) |
-| Wi-Fi (backup) | `en1`, DHCP (MAC ends `bf:fa`); Ethernet has route priority |
+| Hostname | `dunrobin` |
+| Wired (primary) | `en0`, fixed IP **192.168.1.140** (UniFi reservation; MAC `7c:d6:2c:0a:4d:aa`) |
+| Wi-Fi | `en1`, **turned off** (`networksetup -setairportpower en1 off`) |
 | Router | UniFi Cloud Gateway Max; Studio wired to a UniFi switch |
-| Remote access | Key-only SSH, Screen Sharing; existing UniFi VPN for off-site (bots reachable via Discord without VPN) |
+| Remote access | Discord needs no VPN. Hermes Desktop, SSH and SMB file share from outside need the UniFi VPN. **Remote test pending:** from a hotspot+VPN, verify `nslookup dunrobin.home`, SSH, Desktop and `smb://dunrobin.home/work`. If the name fails over VPN, set the VPN server's DNS to 192.168.1.1. |
 | Location | Headless, in a server rack, no UPS |
 
 ### Power & boot behavior
@@ -53,12 +53,13 @@ Living reference for Dunrobin, Evan's home AI server. It is written for two read
 | User | Admin? | Purpose | Holds |
 |---|---|---|---|
 | `evansutherland` | yes | Evan's admin account; auto-login session | Apple Account |
-| `bots` | no | Escalation-capable bots (Researcher; future coding team, 3D modeler) + Ollama + Open WebUI | Full-gateway key (inside profile configs), Tavily key (researcher) |
+| `bots` | no | Escalation-capable bots (Researcher; 3D modeler) + Ollama + Open WebUI | Full-gateway key (inside profile configs), Tavily key (researcher) |
 | `gateway` | no | LiteLLM gateways, egress proxy | **All real provider keys** (OpenRouter), gateway master keys |
 | `assistant` | no | Robin (personal assistant), firewalled | Safe-gateway key, Tavily key, Discord token; future email/calendar tokens |
 | `connector` | no | Google/MCP connector for Robin | Google OAuth tokens (personal, spam), TOTP secret |
+| `coders` | no | **Coding team:** four Hermes profiles (planner, coder, qa, reviewer) under `local.dunrobin.hermes-coders` gateway. GitHub CLI logged in as `stackoverfloweth`. | Safe-gateway key, GitHub CLI token (secret), Discord tokens |
 
-**Planned users:** `safebots` (locked-down "safe" coding tier), `chess` (work tier via Cursor key — pending employer approval), plus a separate assistant user if Evan's wife joins.
+**Planned users:** `chess` (work tier via Cursor key — pending employer approval), plus a separate assistant user if Evan's wife joins.
 
 ---
 
@@ -73,6 +74,7 @@ Living reference for Dunrobin, Evan's home AI server. It is written for two read
 | `local.dunrobin.gateway-safe` | gateway | LiteLLM "safe" gateway (local only) | 127.0.0.1:4001 |
 | `local.dunrobin.hermes-bots` | bots | Hermes gateway (hosts all `bots` profiles) | — |
 | `local.dunrobin.hermes-assistant` | assistant | Hermes gateway for Robin (proxy env set) | — |
+| `local.dunrobin.hermes-coders` | coders | Hermes gateway (hosts four coding team profiles) | — |
 | `local.dunrobin.egress-proxy` | gateway | Squid allowlist proxy for `assistant` | 127.0.0.1:3128 |
 | `local.dunrobin.connector` | connector | Google/MCP connector for Robin's email & calendar | 127.0.0.1:8765 |
 | `local.dunrobin.firewall` | root | Reloads pf + Dunrobin anchor at boot and every 5 min | — |
@@ -94,6 +96,7 @@ Environment-variable changes in a plist need **bootout + bootstrap** (kickstart 
 | LiteLLM | `/Users/gateway/Library/Logs/gateway-{full,safe}.log` |
 | Hermes (bots) | `/Users/bots/Library/Logs/hermes-gateway.log`; per-profile `/Users/bots/.hermes/profiles/<p>/logs/{agent,errors}.log` |
 | Hermes (Robin) | `/Users/assistant/Library/Logs/hermes-gateway.log`; `/Users/assistant/.hermes/logs/{agent,errors}.log` |
+| Hermes (coders) | `/Users/coders/Library/Logs/hermes-gateway.log`; per-profile `/Users/coders/.hermes/profiles/<role>/logs/{agent,errors}.log` |
 | Squid | `/Users/gateway/Library/Logs/squid-access.log`, `squid-cache.log` |
 | Connector | `/Users/connector/Library/Logs/connector.log`, `audit.log` |
 | pf drops | live: `sudo tcpdump -n -l -i pflog0` |
@@ -264,11 +267,11 @@ Then **remove the four domains** and restart Squid. (`hermes pm install` only kn
 | Robin | `1575542248630649013` | #robin | `1575542898554839192` | mention-free, inline replies |
 
 ### Hermes Desktop (on Evan's MacBook)
-- Saved connections (SSH): `dunrobin.local` → `bots@dunrobin.local` (primary); `Robin` → `assistant@dunrobin.local`. Hermes path `/Users/<user>/.local/bin/hermes`.
+- Saved connections (SSH): `dunrobin.home` → `bots@dunrobin.home` (primary); `Robin` → `assistant@dunrobin.home`. **Use `dunrobin.home` (UniFi DNS) instead of `dunrobin.local` (mDNS)** — `.local` doesn't work over the VPN, but `dunrobin.home` should once the VPN hands out the gateway as DNS. Hermes path `/Users/<user>/.local/bin/hermes`.
 - Usage-stat sharing: declined.
 
 ### Open WebUI
-- `http://dunrobin.local:8080` (or `http://192.168.1.140:8080` over VPN). New sign-ups disabled; Evan is admin.
+- `http://dunrobin.home:8080` (or `http://192.168.1.140:8080` over VPN). New sign-ups disabled; Evan is admin.
 - Its built-in tools make small models over-use tools; disable per model if annoying.
 
 ---
@@ -291,11 +294,72 @@ Then **remove the four domains** and restart Squid. (`hermes pm install` only kn
 | Local model runaway (20K+ tokens) | `qwen3.5:122b-a10b` loops in single response, blocks all bots (Ollama serves one request) | `sudo launchctl kickstart -k system/local.dunrobin.ollama`, then restart affected gateway. Planned: LiteLLM output-token cap for local models. |
 | Orphaned Ollama requests after gateway restart | Restarting gateway leaves LiteLLM→Ollama request running | If `n_gen` keeps climbing, restart Ollama too. |
 | Vision timeouts on local model | 122B model times out on images; parallel requests queue on one slot; each vision call evicts main conversation | Use frontier models for vision when possible; increase `auxiliary.vision.timeout`. |
-| Squid denied CONNECTs to `openrouter.ai` every ~20 min (from `assistant`) | Expected (jail working); source not yet identified | N/A |
+|| Squid logs `TCP_DENIED CONNECT openrouter.ai:443` from Robin's gateway at every restart and every ~20 min | **Expected** (jail working). Source: Hermes `models_reasoning_caps.py` fetching OpenRouter's public model list. Also expect "model catalog fetch failed" in Robin's logs (hermes_cli/model_catalog.py, nousresearch.com and raw.githubusercontent.com). Both fall back to bundled defaults and don't affect Robin (local models only). **No action.** | N/A |
+|| Anything else denied in `/Users/gateway/Library/Logs/squid-access.log` | **Worth a look** — indicates unexpected egress attempts | N/A |
 
 ---
 
-## 12. Roadmap / backlog
+## 12. Coding team — operational
+
+### Overview
+Four Hermes profiles under user `coders` (uid 508): **planner**, **coder**, **qa**, **reviewer**. Gateway LaunchDaemon `local.dunrobin.hermes-coders` (`hermes gateway run`). Default profile is defanged (safe gateway, clarify only).
+
+### User & service
+| Item | Value |
+|---|---|
+| User | `coders` (uid 508, no admin) |
+| Service | `local.dunrobin.hermes-coders` (LaunchDaemon) |
+| Gateway | `hermes gateway run` from default profile |
+| Home | `/Users/coders` |
+| Logs | `/Users/coders/Library/Logs/hermes-gateway.log`; per-profile `/Users/coders/.hermes/profiles/<role>/logs/{agent,errors}.log` |
+
+### Discord apps / channels (mention-free, free-response with auto-threads)
+| Role | App ID | Channel | Channel ID |
+|---|---|---|---|
+| Planner | `1576779034300256276` | #coding-planner | `1576778731735883826` |
+| Coder | `1576779306510717099` | #coding-coder | `1576778746738774117` |
+| QA | `1576779544801574982` | #coding-qa | `1576778766750060725` |
+| Reviewer | `1576779758753292372` | #coding-reviewer | `1576778786236661812` |
+
+### GitHub
+- **CLI logged in as:** `stackoverfloweth` (OAuth, scopes: `repo`, `read:org`, `gist`, `workflow`)
+- **Token location:** `/Users/coders/.config/gh/hosts.yml` (secret, mode 600)
+- **Git auth:** `gh auth setup-git` (automatic on each SSH session)
+- **Git identity:** Copied from Forge (Evan's name and email)
+- **Revoking "GitHub CLI" in GitHub settings also logs out Evan's laptop** (shared OAuth token)
+
+### Workspace structure
+- **Workspaces:** `/Users/coders/work/<owner>/<repo>`
+- **Git worktrees:** `<repo>.worktrees/<branch>` (inside workspace)
+
+### Models
+- **Default:** `local-main` (qwen3.5:122b-a10b) for all profiles
+- **Frontier:** `claude`/`opus` **only when Evan asks**, **never for work repos** (owners other than `stackoverfloweth` and `kitbag`)
+
+### Guardrails (hard blocks in each profile `approvals.deny`)
+The following are **blocked** for all coding team profiles:
+- Posting reviews/comments on GitHub
+- Editing/closing/merging PRs
+- `gh api`, `gh auth`
+- Accessing the token file `/Users/coders/.config/gh/hosts.yml`
+- Force-push (`git push --force`)
+- Pushing to `main`/`master`
+
+**Permitted:**
+- **Coder:** May push feature branches and open draft PRs
+- **Reviewer:** Drafts reviews in Discord only (no GitHub actions)
+
+### Tool restrictions
+- `tools.tool_search.enabled: "off"` in each profile config (local-model tool-call reliability)
+
+### Setup
+- **Script:** `setup-coders.py` (re-runnable; keeps existing `.env` files)
+- **Firewall:** Printer firewall rule includes `coders`
+- **Backup:** Covered by the nightly backup (§18)
+
+---
+
+## 13. Roadmap / backlog
 
 ### In progress — Robin, Phase 1
 1. ✅ Network allowlist (Squid + pf)
@@ -315,7 +379,6 @@ Then **remove the four domains** and restart Squid. (`hermes pm install` only kn
 Rules for Robin and email: never reveal verification codes, reset links or security-alert contents in Discord. Recommended: move important accounts' 2FA off email.
 
 ### Other builds
-- **Coding team:** one lead with planner, coder, QA and reviewer roles; posts as Evan with no AI attribution; fine-grained GitHub token; style guide from Evan's real PRs and reviews. `safebots` tier for "safe" tasks.
 - **Chess tier:** Cursor SDK plugin for Hermes (community; text-only), own `chess` user. Requires employer approval.
 - **Second MacBook:** coding harness on the laptop using Dunrobin's gateway over LAN/VPN (needs a firewalled gateway endpoint and its own key).
 - **Heartbeat:** external check (e.g., Healthchecks.io) for "box down" + boot-time alert for "rebooted."
@@ -338,7 +401,7 @@ Rules for Robin and email: never reveal verification codes, reset links or secur
   - Connector service healthy
   - Open WebUI accessible
   - Squid proxy running
-  - Three Hermes gateways (bots, assistant, keeper)
+  - Four Hermes gateways (bots, assistant, keeper, coders)
   - pf firewall enabled + Robin's jail anchor active
   - Runaway generation detection (`n_gen > 15000`)
   - Disk free space (`< 10%` triggers alert)
@@ -351,12 +414,12 @@ Rules for Robin and email: never reveal verification codes, reset links or secur
 
 ---
 
-## 13. File sharing
+## 14. File sharing
 
 ### SMB shares
 | Share | Path | Notes |
 |---|---|---|
-| `work` | `/Users/bots/work` | SMB only; guest off. Evan mounts at `/Volumes/work` (`smb://dunrobin.local/work`), read-only by permissions (folder owned by `bots`). |
+| `work` | `/Users/bots/work` | SMB only; guest off. Evan mounts at `/Volumes/work` (`smb://dunrobin.home/work` using UniFi DNS; `dunrobin.local` may fail over VPN). Read-only by permissions (folder owned by `bots`). |
 
 ### Default shares removed
 - Per-user "Public Folder" shares removed (`sudo sharing -l` to check).
@@ -364,7 +427,7 @@ Rules for Robin and email: never reveal verification codes, reset links or secur
 
 ---
 
-## 14. Forge (3D modeler) — operational
+## 15. Forge (3D modeler) — operational
 
 ### User, profile & gateway
 | Item | Value |
@@ -409,7 +472,7 @@ Rules for Robin and email: never reveal verification codes, reset links or secur
 
 ---
 
-## 15. Keeper (maintenance bot) — operational
+## 16. Keeper (maintenance bot) — operational
 
 Keeper is now running as the `keeper` user, maintaining Dunrobin's health, managing models, and executing approved changes.
 
@@ -462,7 +525,69 @@ Keeper proposes changes; Evan applies them:
 
 ---
 
-## 16. Rebuild kit / backups
+## 17. Lookout (printer bot) — planned
+
+**Overview:** Plain Discord bot for 3D print monitoring. No AI chat model. Monitors Klipper/Moonraker prints via camera snapshots, detects failures with an ONNX model, posts status updates and alerts to Discord.
+
+### User & service
+| Item | Value |
+|------|-------|
+| User | `lookout` (uid 507, no login shell, hidden) |
+| Service | `local.dunrobin.lookout` (LaunchDaemon) |
+| Home | `/Users/lookout` |
+| Code | `/Users/lookout/lookout/` (lookout.py, detector.py, settings.json) |
+| Python | 3.13 venv from Homebrew `python@3.13` |
+| Log | `/Users/lookout/Library/Logs/lookout.log` |
+
+### Discord integration
+| Setting | Value |
+|---------|-------|
+| App ID | `1576683123218059446` |
+| Home channel | #lookout (`1576682042819878992`) |
+| Mode | Commands + events, no mention required |
+| Token | `/Users/lookout/lookout/.env` (secret) |
+
+### Klipper / Moonraker integration
+- **Moonraker API:** `http://klipper.home:7125` (trusts the Studio, no API key)
+- **Camera snapshot:** `http://klipper.home/webcam/?action=snapshot`, rotated 180°
+- **Print status:** Polls Moonraker for print state (start/pause/resume/finish/error)
+- **Feed:** While printing, posts a snapshot every 5 minutes; auto-deleted after 24 hours
+- **Images:** Never written to disk (streamed to Discord and discarded)
+
+### Failure detection
+- **Model:** Obico's open-source ONNX model (`model.onnx`, checksum in `model.sha256`)
+- **Algorithm:** Obico's scoring algorithm, one frame every 10 seconds
+- **Grace period:** First 30 frames of a print are ignored
+- **Alert:** @mention + DM Evan with Pause / False alarm / Mute buttons
+- **Scores logged:** `/Users/lookout/lookout/scores.csv` (threshold tuning)
+- **Auto-pause:** OFF by default (Evan's choice). Enable with `/autopause on` in Discord
+- **State persists:** `state.json`
+
+### Slash commands (Evan only)
+- `/status` — current print state, uptime, detection status
+- `/snapshot` — force a camera snapshot
+- `/pause` — pause the print (via Moonraker)
+- `/resume` — resume the print
+- `/cancel` — cancel the print (confirmation required)
+- `/autopause` — toggle auto-pause (on/off)
+- `/lookout` — bot health, last alert, scores count
+
+**No raw G-code execution.**
+
+### Failure modes
+- **Camera down:** Says so once, pauses detection and feed. Print unaffected.
+- **Moonraker unreachable:** Alerts, retries, posts incident when printing
+- **Model load failure:** Falls back to no detection, logs error
+
+### Maintenance
+- **Heartbeat:** Covered by the heartbeat check (§13, Roadmap)
+- **Backup:** Covered by nightly backup (this section)
+- **Planned network hardening:** pf rule so only `lookout` and Evan can reach the printer
+- **Planned cleanup:** Remove Obico (moonraker-obico service/plugin, port forwards, obico.com link) after pf rule is in place
+
+---
+
+## 18. Rebuild kit / backups
 
 ### Nightly backup job
 - **Script:** `/usr/local/sbin/dunrobin-backup` (root-owned, no AI component).
@@ -517,6 +642,18 @@ Output in `/var/db/dunrobin-backup/preview`. Shows what would be committed witho
 4. Reinstall secrets from **Evan's Apple Passwords**
 5. RUNBOOK.md is included in the repo and picked up automatically every night—keep it current
 
----
+### Preview
+`sudo dunrobin-backup --dry-run` (output in `/var/db/dunrobin-backup/preview`). The first output line must show files scanned "inside dot-folders" > 0.
 
-## 17. Forge (3D modeler) — operational
+### GitHub token
+- **Location:** `/usr/local/etc/dunrobin-backup.token` (root-only, mode 600)
+- **Permissions:** fine-grained, this repo only, Contents read/write
+- **Expiration:** within a year
+- **On failure:** push failure alerts `<#1576663683080257618>`; fix is to generate a new token and replace the file
+- **On repo recreation:** the token's repository access must be re-selected
+
+### Incident log, 2026-11-29: backup leaked local keys
+- **What happened:** The first push included the LiteLLM safe and full gateway master keys and Robin's connector bearer token.
+- **Cause:** Python `glob("**")` skips dot-folders, so every `.hermes` config skipped redaction and scanning. The repo was live for about a minute (private).
+- **Response:** repo deleted, all three values rotated (`safe.env`, `secrets.env`, `bearer.token`, plus every Hermes config and config backup that held them), services restarted, script fixed (os.walk plus a dot-folder count in the output), and the repo recreated after verification.
+- **Lesson:** verify a secret scanner against real file paths (dot-folders included), not just the files it reports.
