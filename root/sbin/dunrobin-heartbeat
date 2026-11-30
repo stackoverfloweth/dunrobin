@@ -1,0 +1,119 @@
+#!/bin/bash
+# dunrobin-heartbeat: health checks for Dunrobin, alerts to Discord via webhook.
+# No AI involved. Runs as root from LaunchDaemon local.dunrobin.heartbeat every 5 minutes.
+#   dunrobin-heartbeat          run checks, alert on changes
+#   dunrobin-heartbeat --test   run checks, print results, post a test message
+set -u
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+WEBHOOK_FILE=/usr/local/etc/dunrobin-heartbeat.webhook
+STATE_DIR=/var/db/dunrobin-heartbeat
+EVAN="<@411725416085323776>"
+REMIND_SECS=7200          # re-alert every 2 h while still failing
+DAILY_HOUR=8              # daily all-OK summary at/after this hour
+RUNAWAY_TOKENS=15000      # n_gen above this in one response = likely loop
+DISK_MIN_PCT=10           # alert when free space on / drops below this
+
+TEST=0; [ "${1:-}" = "--test" ] && TEST=1
+mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+NOW=$(date +%s)
+
+RESULTS=""   # lines: key|ok|message   or   key|fail|message
+add() { RESULTS="${RESULTS}$1|$2|$3
+"; }
+
+json_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk 'BEGIN{ORS="\\n"} {print}' | sed 's/\\n$//'; }
+
+post() {
+    local msg="$1"
+    if [ ! -r "$WEBHOOK_FILE" ]; then echo "(no webhook) $msg"; return; fi
+    curl -sS -m 15 -o /dev/null -w "webhook %{http_code}\n" -H "Content-Type: application/json" \
+        -d "{\"content\":\"$(json_escape "$msg")\"}" "$(cat "$WEBHOOK_FILE")"
+}
+
+# ---------- checks ----------
+check_http() {  # key label url fix  (any HTTP response counts as up)
+    local code; code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$3")
+    if [ "$code" = "000" ]; then add "$1" fail "$2 is not responding. Fix: \`$4\`"
+    else add "$1" ok "$2 up ($code)"; fi
+}
+check_daemon() {  # key label launchd-label
+    if launchctl print "system/$3" 2>/dev/null | grep -q "state = running"; then add "$1" ok "$2 running"
+    else add "$1" fail "$2 is not running. Fix: \`sudo launchctl kickstart -k system/$3\`"; fi
+}
+
+check_http ollama  "Ollama"            http://127.0.0.1:11434/api/version   "sudo launchctl kickstart -k system/local.dunrobin.ollama"
+check_http gwfull  "LiteLLM full :4000" http://127.0.0.1:4000/health/liveliness "sudo launchctl kickstart -k system/local.dunrobin.gateway-full"
+check_http gwsafe  "LiteLLM safe :4001" http://127.0.0.1:4001/health/liveliness "sudo launchctl kickstart -k system/local.dunrobin.gateway-safe"
+check_http conn    "Connector :8765"    http://127.0.0.1:8765/mcp            "sudo launchctl kickstart -k system/local.dunrobin.connector (then restart hermes-assistant)"
+check_http webui   "Open WebUI :8080"   http://127.0.0.1:8080/               "sudo launchctl kickstart -k system/local.dunrobin.open-webui"
+check_http squid   "Squid proxy :3128"  http://127.0.0.1:3128/               "sudo launchctl kickstart -k system/local.dunrobin.egress-proxy"
+check_daemon hbots "Hermes bots gateway (researcher, Forge)" local.dunrobin.hermes-bots
+check_daemon hasst "Hermes Robin gateway"                     local.dunrobin.hermes-assistant
+check_daemon hkeep "Hermes Keeper gateway"                    local.dunrobin.hermes-keeper
+check_daemon lookout "Lookout printer bot"                    local.dunrobin.lookout
+check_daemon hcoders "Hermes coding team gateway"             local.dunrobin.hermes-coders
+
+# Robin's network jail
+if pfctl -s info 2>/dev/null | grep -q "Status: Enabled" \
+   && pfctl -a com.apple/dunrobin -s rules 2>/dev/null | grep -q "user"; then
+    add pfjail ok "Robin firewall jail loaded"
+else
+    add pfjail fail "Robin's firewall jail is NOT active (pf disabled or anchor empty): she may have open internet. Fix: \`sudo launchctl kickstart -k system/local.dunrobin.firewall\`, then \`sudo pfctl -a com.apple/dunrobin -s rules\`"
+fi
+
+# Runaway generation (only if Ollama logged in the last 90 s)
+OLOG=/Users/bots/Library/Logs/ollama.log
+if [ -f "$OLOG" ] && [ $((NOW - $(stat -f %m "$OLOG"))) -lt 90 ]; then
+    ngen=$(tail -200 "$OLOG" | grep -o 'n_gen = *[0-9]*' | tail -1 | grep -o '[0-9]*$')
+    if [ -n "$ngen" ] && [ "$ngen" -gt "$RUNAWAY_TOKENS" ]; then
+        add runaway fail "Local model looks stuck in a loop ($ngen tokens in one response); other bots are queued behind it. Fix: \`sudo launchctl kickstart -k system/local.dunrobin.ollama\`, then restart the bot's gateway"
+    else add runaway ok "No runaway generation"; fi
+else add runaway ok "No runaway generation (idle)"; fi
+
+# Disk space
+free_pct=$(df -k / | awk 'NR==2 {printf "%d", $4*100/($3+$4)}')
+if [ "$free_pct" -lt "$DISK_MIN_PCT" ]; then add disk fail "Disk space low: ${free_pct}% free on /"
+else add disk ok "Disk ${free_pct}% free"; fi
+
+# ---------- report ----------
+if [ $TEST -eq 1 ]; then
+    printf '%s' "$RESULTS" | awk -F'|' '{printf "%-5s %s\n", ($2=="ok"?"OK":"FAIL"), $3}'
+    post "Heartbeat test from Dunrobin: $(printf '%s' "$RESULTS" | grep -c '|ok|') OK, $(printf '%s' "$RESULTS" | grep -c '|fail|') failing. (This is a test; no action needed.)"
+    exit 0
+fi
+
+new_alerts=""; recovered=""; failing=0
+while IFS='|' read -r key status msg; do
+    [ -z "$key" ] && continue
+    sf="$STATE_DIR/$key"
+    if [ "$status" = "fail" ]; then
+        failing=$((failing + 1))
+        if [ ! -f "$sf" ] || [ $((NOW - $(cat "$sf"))) -ge $REMIND_SECS ]; then
+            [ -f "$sf" ] && msg="Still failing: $msg"
+            new_alerts="${new_alerts}- ${msg}
+"
+            echo "$NOW" > "$sf"
+        fi
+    elif [ -f "$sf" ]; then
+        recovered="${recovered}- ${msg}
+"
+        rm -f "$sf"
+    fi
+done <<EOF
+$RESULTS
+EOF
+
+[ -n "$new_alerts" ] && post "$EVAN :rotating_light: **Dunrobin problem**
+${new_alerts}"
+[ -n "$recovered" ] && post ":white_check_mark: **Recovered**
+${recovered}"
+
+today=$(date +%F); hour=$(date +%H)
+if [ "$((10#$hour))" -ge "$DAILY_HOUR" ] && [ "$(cat "$STATE_DIR/.daily" 2>/dev/null)" != "$today" ]; then
+    total=$(printf '%s' "$RESULTS" | grep -c '|')
+    if [ "$failing" -eq 0 ]; then post ":green_heart: Daily heartbeat: all $total checks OK."
+    else post ":warning: Daily heartbeat: $failing of $total checks failing (see alerts above)."; fi
+    echo "$today" > "$STATE_DIR/.daily"
+fi
+exit 0

@@ -1,0 +1,111 @@
+#!/bin/sh
+# dunrobin-keeper: the ONLY privileged commands Keeper may run (via sudo, no password).
+# Read-only views with secrets redacted, service status and restarts.
+# Root-owned; keeper cannot edit it.
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+
+SERVICES="ollama open-webui gpu-memory gateway-full gateway-safe hermes-bots hermes-assistant hermes-keeper connector egress-proxy firewall"
+
+die() { echo "dunrobin-keeper: $*" >&2; exit 1; }
+
+redact() {
+  awk '{ l = tolower($0)
+         if (l ~ /(key|token|secret|password|passwd)/ && match($0, /[:=]/))
+           print substr($0, 1, RSTART) " <redacted>"
+         else print }'
+}
+
+num() {
+  case "${1:-}" in ''|*[!0-9]*) die "expected a number" ;; esac
+  [ "$1" -le 5000 ] || die "max 5000 lines"
+}
+
+is_service() { for s in $SERVICES; do [ "$s" = "$1" ] && return 0; done; return 1; }
+
+logfile() {
+  case "$1" in
+    ollama)            echo /Users/bots/Library/Logs/ollama.log ;;
+    open-webui)        echo /Users/bots/Library/Logs/open-webui.log ;;
+    gateway-full)      echo /Users/gateway/Library/Logs/gateway-full.log ;;
+    gateway-safe)      echo /Users/gateway/Library/Logs/gateway-safe.log ;;
+    hermes-bots)       echo /Users/bots/Library/Logs/hermes-gateway.log ;;
+    hermes-assistant)  echo /Users/assistant/Library/Logs/hermes-gateway.log ;;
+    researcher)        echo /Users/bots/.hermes/profiles/researcher/logs/agent.log ;;
+    researcher-errors) echo /Users/bots/.hermes/profiles/researcher/logs/errors.log ;;
+    squid)             echo /Users/gateway/Library/Logs/squid-access.log ;;
+    squid-cache)       echo /Users/gateway/Library/Logs/squid-cache.log ;;
+    connector)         echo /Users/connector/Library/Logs/connector.log ;;
+    connector)         echo /Users/connector/Library/Logs/connector.log ;;
+    *) return 1 ;;
+  esac
+}
+
+configfile() {
+  case "$1" in
+    ollama|open-webui|gpu-memory|gateway-full|gateway-safe|hermes-bots|hermes-assistant|egress-proxy|firewall)
+                       echo "/Library/LaunchDaemons/local.dunrobin.$1.plist" ;;
+    litellm-full)      echo /Users/gateway/litellm/config-full.yaml ;;
+    litellm-safe)      echo /Users/gateway/litellm/config-safe.yaml ;;
+    squid-conf)        echo /Users/gateway/squid/squid.conf ;;
+    squid-allowlist)   echo /Users/gateway/squid/allowlist.txt ;;
+    pf-anchor)         echo /etc/pf.anchors/dunrobin ;;
+    sshd-keys-only)    echo /etc/ssh/sshd_config.d/100-keys-only.conf ;;
+    researcher)        echo /Users/bots/.hermes/profiles/researcher/config.yaml ;;
+    researcher-soul)   echo /Users/bots/.hermes/profiles/researcher/SOUL.md ;;
+    bots-default)      echo /Users/bots/.hermes/config.yaml ;;
+    robin)             echo /Users/assistant/.hermes/config.yaml ;;
+    robin-soul)        echo /Users/assistant/.hermes/SOUL.md ;;
+    *) return 1 ;;
+  esac
+}
+
+usage() { cat <<'U'
+usage: sudo dunrobin-keeper <command>
+  status               state of every Dunrobin service
+  health               uptime, disk, GPU memory limit, memory pressure
+  logs <name> [lines]  tail a log (default 100). names: ollama open-webui gateway-full
+                       gateway-safe hermes-bots hermes-assistant researcher
+                       researcher-errors squid squid-cache
+  denied [lines]       recent proxy denials for Robin (default 30)
+  config <name>        show a config, secrets redacted. names: any service name,
+                       litellm-full litellm-safe squid-conf squid-allowlist pf-anchor
+                       sshd-keys-only researcher researcher-soul bots-default robin robin-soul
+  pf                   active Dunrobin firewall rules
+  restart <service>    restart: ollama open-webui gateway-full gateway-safe hermes-bots
+                       hermes-assistant egress-proxy firewall
+U
+}
+
+cmd="${1:-}"
+if [ $# -gt 0 ]; then shift; fi
+case "$cmd" in
+  status)
+    for s in $SERVICES; do
+      out=$(launchctl print "system/local.dunrobin.$s" 2>/dev/null) || { printf '%-18s NOT LOADED\n' "$s"; continue; }
+      st=$(printf '%s\n' "$out" | awk -F'= ' '/^\tstate =/ {print $2; exit}')
+      ex=$(printf '%s\n' "$out" | awk -F'= ' '/last exit code =/ {print $2; exit}')
+      printf '%-18s %-12s last exit: %s\n' "$s" "${st:-?}" "${ex:-?}"
+    done ;;
+  health)
+    uptime; df -h /; sysctl iogpu.wired_limit_mb; memory_pressure -Q 2>/dev/null || true ;;
+  logs)
+    f=$(logfile "${1:-}") || die "unknown log (see usage)"
+    n="${2:-100}"; num "$n"; tail -n "$n" "$f" | redact ;;
+  denied)
+    n="${1:-30}"; num "$n"
+    grep DENIED /Users/gateway/Library/Logs/squid-access.log | tail -n "$n" || true ;;
+  config)
+    f=$(configfile "${1:-}") || die "unknown config (see usage)"
+    redact < "$f" ;;
+  pf)
+    pfctl -a com.apple/dunrobin -s rules 2>/dev/null ;;
+  restart)
+    s="${1:-}"
+    [ "$s" = gpu-memory ] && die "gpu-memory is a boot-time setting, not restartable"
+    is_service "$s" || die "unknown service (see usage)"
+    launchctl kickstart -k "system/local.dunrobin.$s"; echo "restarted $s" ;;
+  ''|-h|--help|help) usage ;;
+  *) usage; exit 1 ;;
+esac

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Git askpass for dunrobin-backup: prints the GitHub token (root-only file). Username comes from the remote URL.
+case "$1" in *assword*) cat /usr/local/etc/dunrobin-backup.token;; *) echo stackoverfloweth;; esac

@@ -1,0 +1,93 @@
+#!/bin/sh
+# dunrobin-apply: review and apply a change Keeper has staged. Evan runs this; Keeper cannot.
+# A staged change is a folder: /Users/keeper/staging/<id>/ containing
+#   target   - absolute path of the file to change (one line)
+#   new      - the complete proposed file contents
+#   note.md  - first line: one-line summary; then the why
+#   restart  - optional: a service to restart afterward
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+STAGE=/Users/keeper/staging
+SERVICES="ollama open-webui gateway-full gateway-safe hermes-bots hermes-assistant egress-proxy firewall"
+
+die() { echo "dunrobin-apply: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "run with sudo"
+stamp() { date +%Y%m%d-%H%M%S; }
+
+list() {
+  found=0
+  for d in "$STAGE"/*/; do
+    [ -d "$d" ] || continue
+    found=1
+    printf '%-30s %s\n' "$(basename "$d")" "$(head -1 "$d/note.md" 2>/dev/null || echo '(no note)')"
+  done
+  [ "$found" -eq 1 ] || echo "No pending changes."
+}
+
+check_id() { case "${1:-}" in ''|.*|*[!A-Za-z0-9._-]*) die "bad change id" ;; esac; }
+
+case "${1:-}" in
+  ''|list) list; exit 0 ;;
+  reject)
+    check_id "${2:-}"; [ -d "$STAGE/$2" ] || die "no such change: $2"
+    mkdir -p "$STAGE/.rejected"; mv "$STAGE/$2" "$STAGE/.rejected/$2-$(stamp)"
+    echo "Rejected $2"; exit 0 ;;
+esac
+
+id="$1"; check_id "$id"; d="$STAGE/$id"
+{ [ -d "$d" ] && [ ! -L "$d" ]; } || die "no such change: $id"
+for f in target new; do { [ -f "$d/$f" ] && [ ! -L "$d/$f" ]; } || die "missing or invalid '$f' file"; done
+[ -L "$d/note.md" ] && die "note.md must not be a symlink"
+
+target=$(head -1 "$d/target")
+case "$target" in /*) ;; *) die "target must be an absolute path" ;; esac
+case "$target" in
+  *..*|/Users/keeper/*)      die "refusing target: $target" ;;
+  *.env|*/.env|*secrets*)    die "secrets files are edited by hand: $target" ;;
+  /etc/ssh/*)                die "SSH config is edited by hand" ;;
+  /etc/sudoers*)             die "sudoers is edited by hand" ;;
+  /usr/local/sbin/*)         die "Dunrobin helper scripts are edited by hand" ;;
+esac
+{ [ -f "$target" ] && [ ! -L "$target" ]; } || die "target must be an existing regular file (create new files by hand): $target"
+
+case "$target" in
+  /Library/LaunchDaemons/*.plist) plutil -lint "$d/new" >/dev/null || die "proposed plist fails plutil -lint" ;;
+  /etc/pf.anchors/*)              pfctl -n -f "$d/new" >/dev/null 2>&1 || die "proposed firewall rules fail the syntax check" ;;
+esac
+
+echo "=== Change:  $id"
+echo "=== Target:  $target"
+echo
+cat "$d/note.md" 2>/dev/null || echo "(no note)"
+echo
+echo "=== Diff (current -> proposed):"
+diff -u "$target" "$d/new" || true
+printf '\nApply this change? [y/N] '
+read ans < /dev/tty
+case "$ans" in y|Y) ;; *) echo "Not applied."; exit 0 ;; esac
+
+bak="$target.bak-$(stamp)"
+cp -p "$target" "$bak"
+cat "$d/new" > "$target"
+echo "Applied. Backup: $bak"
+
+case "$target" in
+  /Library/LaunchDaemons/local.dunrobin.*.plist)
+    launchctl bootout system "$target" 2>/dev/null || true
+    launchctl bootstrap system "$target"
+    echo "Reloaded $(basename "$target")" ;;
+  /etc/pf.anchors/dunrobin)
+    pfctl -q -a com.apple/dunrobin -f /etc/pf.anchors/dunrobin 2>/dev/null
+    echo "Firewall rules reloaded" ;;
+  *)
+    if [ -f "$d/restart" ]; then
+      s=$(head -1 "$d/restart"); ok=0
+      for x in $SERVICES; do [ "$x" = "$s" ] && ok=1; done
+      [ "$ok" -eq 1 ] || die "unknown service in restart file: $s"
+      launchctl kickstart -k "system/local.dunrobin.$s"; echo "Restarted $s"
+    fi ;;
+esac
+
+mkdir -p "$STAGE/.applied"
+mv "$d" "$STAGE/.applied/$id-$(stamp)"

@@ -1,0 +1,92 @@
+#!/bin/bash
+# dunrobin-deploy: install the merged version of a Dunrobin service from GitHub main.
+#   sudo dunrobin-deploy lookout              show changes, confirm, install, restart
+#   sudo dunrobin-deploy lookout --force      redeploy even if already current
+#   sudo dunrobin-deploy lookout --rollback   restore the previous install and restart
+#   sudo dunrobin-deploy connector            same for the connector (full diff shown; also restarts Robin)
+#   sudo dunrobin-deploy root                 compare root/sbin on main with /usr/local/sbin (never installs)
+# Install locations are hard-coded HERE (root-owned), never taken from the repo.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+REMOTE=https://stackoverfloweth@github.com/stackoverfloweth/dunrobin.git
+ASKPASS=/usr/local/sbin/dunrobin-backup-askpass
+WORK=/var/db/dunrobin-deploy
+
+svc="${1:-}"; opt="${2:-}"
+case "$svc" in
+  lookout)
+    SRC=services/lookout; DEST=/usr/local/dunrobin/lookout; LABEL=local.dunrobin.lookout
+    RUNAS=lookout; VENV=/Users/lookout/lookout/.venv; LOG=/Users/lookout/Library/Logs/lookout.log
+    ALSO=""; SENSITIVE=0 ;;
+  connector)
+    SRC=services/connector; DEST=/usr/local/dunrobin/connector; LABEL=local.dunrobin.connector
+    RUNAS=connector; VENV=/Users/connector/dunrobin-connector/.venv; LOG=/Users/connector/Library/Logs/connector.log
+    ALSO=local.dunrobin.hermes-assistant; SENSITIVE=1 ;;
+  root) SRC=root/sbin ;;
+  *) echo "usage: sudo dunrobin-deploy lookout|connector [--force|--rollback]   or   sudo dunrobin-deploy root"; exit 2 ;;
+esac
+[ "$(id -u)" -eq 0 ] || { echo "run with sudo"; exit 2; }
+
+restart() {
+  launchctl kickstart -k "system/$LABEL"; sleep 8; echo "--- $LABEL log:"; tail -5 "$LOG"
+  if [ -n "$ALSO" ]; then echo "--- restarting $ALSO (depends on $svc)"; launchctl kickstart -k "system/$ALSO"; fi
+}
+
+if [ "$opt" = "--rollback" ]; then
+  [ -d "$DEST.prev" ] || { echo "no previous install to roll back to"; exit 1; }
+  rm -rf "$DEST.rollback-tmp"; mv "$DEST" "$DEST.rollback-tmp"; mv "$DEST.prev" "$DEST"; mv "$DEST.rollback-tmp" "$DEST.prev"
+  echo "rolled back to $(cat "$DEST/.deployed" 2>/dev/null || echo unknown)"; restart; exit 0
+fi
+
+mkdir -p "$WORK"; chmod 700 "$WORK"
+export GIT_ASKPASS=$ASKPASS GIT_TERMINAL_PROMPT=0
+if [ ! -d "$WORK/repo/.git" ]; then
+  git -c credential.helper= clone -q --branch main --single-branch "$REMOTE" "$WORK/repo"
+else
+  git -C "$WORK/repo" -c credential.helper= fetch -q origin main
+  git -C "$WORK/repo" reset -q --hard origin/main
+fi
+cd "$WORK/repo"
+NEW=$(git rev-parse HEAD)
+[ -d "$SRC" ] || { echo "$SRC not found on main"; exit 1; }
+if [ "$svc" = root ]; then
+  # Root scripts are never installed from the repo automatically: show what differs and how to install.
+  echo "main is at ${NEW:0:8}. Comparing $SRC with /usr/local/sbin:"
+  same=1
+  for f in "$SRC"/*; do
+    n=$(basename "$f")
+    if ! cmp -s "$f" "/usr/local/sbin/$n"; then
+      same=0; echo; echo "=== $n differs:"; diff -u "/usr/local/sbin/$n" "$f" || true
+      echo "--- after reviewing, install with:"
+      echo "sudo install -o root -g wheel -m \$(stat -f %Lp /usr/local/sbin/$n 2>/dev/null || echo 700) $WORK/repo/$f /usr/local/sbin/$n"
+    fi
+  done
+  [ $same -eq 1 ] && echo "all root scripts match main."
+  exit 0
+fi
+OLD=$(cat "$DEST/.deployed" 2>/dev/null || echo none)
+[ -d "$SRC" ] || { echo "$SRC not found on main"; exit 1; }
+
+echo "Service: $svc   deployed: ${OLD:0:8}   main: ${NEW:0:8}"
+if [ "$OLD" = "$NEW" ] && [ "$opt" != "--force" ]; then echo "already up to date"; exit 0; fi
+if [ "$OLD" != none ] && git cat-file -e "$OLD" 2>/dev/null; then
+  echo "--- commits:"; git log --oneline "$OLD..$NEW" -- "$SRC" || true
+  echo "--- changes:"; git diff --stat "$OLD" "$NEW" -- "$SRC" || true
+  if [ "$SENSITIVE" = 1 ]; then echo "--- SECURITY-SENSITIVE SERVICE: full diff, read it before saying y:"; git --no-pager diff "$OLD" "$NEW" -- "$SRC" || true; fi
+else
+  echo "--- files to install:"; ls -la "$SRC"
+fi
+read -r -p "Deploy ${NEW:0:8} to $DEST and restart $LABEL? [y/N] " ans
+[ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "cancelled"; exit 1; }
+
+mkdir -p "$(dirname "$DEST")"
+rm -rf "$DEST.prev"; [ -d "$DEST" ] && cp -a "$DEST" "$DEST.prev"
+rm -rf "$DEST.new"; cp -R "$SRC" "$DEST.new"; find "$DEST.new" -type l -delete   # no symlinks from the repo
+rm -rf "$DEST"; mv "$DEST.new" "$DEST"
+chown -R root:wheel "$DEST"; chmod -R u=rwX,go=rX "$DEST"
+echo "$NEW" > "$DEST/.deployed"
+cd /   # pip as $RUNAS must not start in a root-only folder
+if ! cmp -s "$DEST/requirements.txt" "$DEST.prev/requirements.txt" 2>/dev/null && [ -f "$DEST/requirements.txt" ]; then
+  echo "requirements changed: installing"; sudo -H -u "$RUNAS" "$VENV/bin/pip" install -q -r "$DEST/requirements.txt"
+fi
+echo "installed ${NEW:0:8}"; restart
