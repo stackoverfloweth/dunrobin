@@ -174,7 +174,9 @@ class Lookout(discord.Client):
             # Macro still running - don't count as failure
             await result_msg.edit(content=f"⏳ `{macro_name}` is still running on the printer; check /printer status.")
         except Exception as e:
-            # HTTP or other errors count as failure
+            # HTTP or other errors count as failure; reset grace period since macro never ran
+            self.st.cooldown_after_s = None
+            self.st.save()
             await result_msg.edit(content=f"❌ `{macro_name}` failed: {e}")
 
     async def cooldown_action(self):
@@ -633,7 +635,7 @@ def register_commands(bot: Lookout):
         await inter.response.send_message(
             f"Run `{name}`? {cfg.get('confirm', '')}", view=MacroConfirm(bot, name, cfg.get('confirm', ''), allowed_states, cfg.get('cooldown_after_s')),
             ephemeral=True)
-    
+
     @tree.command(name="cooldown", description="Turn off all heaters immediately (always allowed)")
     async def cooldown(inter: discord.Interaction):
         if not await guard(inter): return
@@ -641,12 +643,12 @@ def register_commands(bot: Lookout):
         try:
             if await bot.cooldown_action():
                 await inter.followup.send("🔥 Heaters turned off.")
+                # Clear the grace period and cooldown tracking only on success
+                bot.st.cooldown_after_s = None
+                bot.st.cooldown_heaters_on_since = None
+                bot.st.save()
             else:
                 await inter.followup.send("⚠️ Failed to turn off heaters.")
-            # Also clear the grace period and cooldown tracking
-            bot.st.cooldown_after_s = None
-            bot.st.cooldown_heaters_on_since = None
-            bot.st.save()
         except Exception as e:
             await inter.followup.send(f"Cooldown failed: {e}")
 
