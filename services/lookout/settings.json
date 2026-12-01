@@ -9,7 +9,7 @@
   "feed_interval_s": 300,
   "feed_retention_h": 24,
   "alert_cooldown_min": 15,
-  "dm_alerts": true,
+  "dm_alerts": false,
   "auto_pause": false,
   "sensitivity": 1.0,
   "auto_cooldown_min": 10,
