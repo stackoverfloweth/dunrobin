@@ -60,12 +60,14 @@ class State:
         self.thread_id = d.get("thread_id")                 # thread for current print, if any
         self.auto_pause = d.get("auto_pause", bool(SETTINGS.get("auto_pause", False)))
         self.sensitivity = float(d.get("sensitivity", SETTINGS.get("sensitivity", 1.0)))
+        self.cooldown_heaters_on_since = d.get("cooldown_heaters_on_since")  # timestamp when heaters first > 0
 
     def save(self):
         tmp = STATE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps({"prediction": self.pred.to_dict(), "feed": self.feed,
                                    "thread_id": self.thread_id, "auto_pause": self.auto_pause,
-                                   "sensitivity": self.sensitivity}))
+                                   "sensitivity": self.sensitivity,
+                                   "cooldown_heaters_on_since": self.cooldown_heaters_on_since}))
         os.replace(tmp, STATE_FILE)
 
 
@@ -93,7 +95,8 @@ class Lookout(discord.Client):
         register_commands(self)
         self.tree.copy_global_to(guild=GUILD)
         await self.tree.sync(guild=GUILD)
-        self._tasks = [asyncio.create_task(self.watch()), asyncio.create_task(self.cleanup())]
+        self._tasks = [asyncio.create_task(self.watch()), asyncio.create_task(self.cleanup()),
+                       asyncio.create_task(self.auto_cooldown_loop())]
 
     async def chan(self):
         return self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
@@ -132,6 +135,27 @@ class Lookout(discord.Client):
         assert what in ("pause", "resume", "cancel")
         async with self.http_s.post(f"{MR}/printer/print/{what}") as r:
             r.raise_for_status()
+
+    async def run_macro(self, macro_name, original_message):
+        """Run a Klipper macro via Moonraker. Called from MacroConfirm view."""
+        try:
+            async with self.http_s.post(f"{MR}/printer/gcode/script?script={macro_name}",
+                                        timeout=aiohttp.ClientTimeout(total=300)) as r:
+                r.raise_for_status()
+            await original_message.edit(content=f"✅ `{macro_name}` done.")
+        except Exception as e:
+            await original_message.edit(content=f"❌ `{macro_name}` failed: {e}")
+
+    async def cooldown_action(self):
+        """Turn off heaters. Called from /printer cooldown or auto-cooldown."""
+        try:
+            async with self.http_s.post(f"{MR}/printer/gcode/script?script=TURN_OFF_HEATERS",
+                                        timeout=aiohttp.ClientTimeout(total=60)) as r:
+                r.raise_for_status()
+            return True
+        except Exception as e:
+            log("cooldown_action failed:", e)
+            return False
 
     async def snapshot(self):
         """Rotated PIL image, or None. Kept in memory only."""
@@ -339,6 +363,46 @@ class Lookout(discord.Client):
                 log("cleanup error:", e)
             await asyncio.sleep(600)
 
+    async def auto_cooldown_loop(self):
+        """Auto-cooldown: turn off heaters if idle and above 0 for too long."""
+        await self.wait_until_ready()
+        min_s = int(SETTINGS.get("auto_cooldown_min", 10)) * 60
+        while not self.is_closed():
+            try:
+                now = time.time()
+                p = self.ps.get("print_stats", {})
+                state = p.get("state")
+                # Only check when NOT printing or paused
+                if state not in ("printing", "paused"):
+                    e, b = self.ps.get("extruder", {}), self.ps.get("heater_bed", {})
+                    e_target = e.get("target", 0) or 0
+                    b_target = b.get("target", 0) or 0
+                    any_hot = e_target > 0 or b_target > 0
+                    if any_hot:
+                        # First time heaters are on in this idle period
+                        if self.st.cooldown_heaters_on_since is None:
+                            self.st.cooldown_heaters_on_since = now
+                            self.st.save()
+                        elif now - self.st.cooldown_heaters_on_since >= min_s:
+                            # Time to turn off heaters
+                            if await self.cooldown_action():
+                                await self.post(
+                                    f"🔥 Heaters were left on for {int((now - self.st.cooldown_heaters_on_since) // 60)} min "
+                                    "with nothing printing; turned them off.")
+                            self.st.cooldown_heaters_on_since = None
+                            self.st.save()
+                    else:
+                        # Heaters are off, reset tracking
+                        self.st.cooldown_heaters_on_since = None
+                        self.st.save()
+                else:
+                    # Printing or paused, reset tracking
+                    self.st.cooldown_heaters_on_since = None
+                    self.st.save()
+            except Exception as e:
+                log("auto_cooldown_loop error:", e)
+            await asyncio.sleep(30)  # Check every 30 seconds
+
 
 # ---------- buttons ----------
 def owner_only(inter: discord.Interaction) -> bool:
@@ -392,6 +456,27 @@ class ConfirmCancel(discord.ui.View):
     @discord.ui.button(label="Keep printing", style=discord.ButtonStyle.secondary)
     async def no(self, inter, _):
         await inter.response.edit_message(content="OK, not cancelled.", view=None)
+
+
+class MacroConfirm(discord.ui.View):
+    """Confirmation for running a Klipper macro. Evan-only, 30s timeout."""
+    def __init__(self, bot, macro_name, confirm_text):
+        super().__init__(timeout=30)
+        self.bot = bot
+        self.macro_name = macro_name
+        self.confirm_text = confirm_text
+
+    @discord.ui.button(label="Yes, run it", style=discord.ButtonStyle.primary)
+    async def yes(self, inter, _):
+        if not owner_only(inter):
+            return await inter.response.send_message("Not allowed.", ephemeral=True)
+        # Start background task to run the macro
+        asyncio.create_task(self.bot.run_macro(self.macro_name, inter.message))
+        await inter.response.edit_message(content=f"▶️ Running `{self.macro_name}`...", view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def no(self, inter, _):
+        await inter.response.edit_message(content="Cancelled.", view=None)
 
 
 # ---------- slash commands ----------
@@ -468,6 +553,52 @@ def register_commands(bot: Lookout):
             f"check every {SETTINGS.get('detect_interval_s', 10)} s\n"
             f"This print: frame {pr.current_frame_num}, score now {pr.adjusted(bot.st.sensitivity):.2f}, "
             f"highest {bot.max_adj:.2f} (warn ≥ {PARAMS['THRESHOLD_LOW']}–{PARAMS['THRESHOLD_HIGH']})", ephemeral=True)
+
+    @tree.command(name="macro", description="Run an allowlisted Klipper macro (Evan-only)")
+    @app_commands.choices(macro=[
+        app_commands.Choice(name="Unload filament", value="UNLOAD_FILAMENT"),
+        app_commands.Choice(name="Load filament", value="LOAD_FILAMENT"),
+        app_commands.Choice(name="Preheat bed", value="HEAT_BED_STAGED"),
+        app_commands.Choice(name="Bed mesh", value="BED_MESH_CALIBRATE"),
+    ])
+    async def macro(inter: discord.Interaction, macro: app_commands.Choice[str]):
+        if not await guard(inter): return
+        # Get macro config and check current state
+        macros = SETTINGS.get("macros", {})
+        name = macro.value
+        cfg = macros.get(name)
+        if not cfg:
+            return await inter.response.send_message(f"Unknown macro: `{name}`.", ephemeral=True)
+        
+        # Check current print state
+        try:
+            ps = await bot.query()
+            state = ps.get("print_stats", {}).get("state", "")
+        except Exception as e:
+            return await inter.response.send_message(f"Can't reach the printer: {e}.", ephemeral=True)
+        
+        allowed_states = cfg.get("states", [])
+        if state not in allowed_states:
+            return await inter.response.send_message(
+                f"Cannot run `{name}`: printer is `{state}`, which isn't in the allowed states: {allowed_states}.",
+                ephemeral=True)
+        
+        # Show confirmation button
+        await inter.response.send_message(
+            f"Run `{name}`? {cfg.get('confirm', '')}", view=MacroConfirm(bot, name, cfg.get('confirm', '')),
+            ephemeral=True)
+
+    @tree.command(name="cooldown", description="Turn off all heaters immediately (always allowed)")
+    async def cooldown(inter: discord.Interaction):
+        if not await guard(inter): return
+        await inter.response.defer()
+        try:
+            if await bot.cooldown_action():
+                await inter.followup.send("🔥 Heaters turned off.")
+            else:
+                await inter.followup.send("⚠️ Failed to turn off heaters.")
+        except Exception as e:
+            await inter.followup.send(f"Cooldown failed: {e}")
 
 
 if __name__ == "__main__":
