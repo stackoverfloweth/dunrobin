@@ -16,7 +16,7 @@
   "macros": {
     "UNLOAD_FILAMENT": {"label": "Unload filament", "states": ["standby", "complete", "cancelled", "paused"], "confirm": "Heats the nozzle and unloads filament."},
     "LOAD_FILAMENT": {"label": "Load filament", "states": ["standby", "complete", "cancelled", "paused"], "confirm": "Heats the nozzle and loads filament."},
-    "HEAT_BED_STAGED": {"label": "Preheat bed", "states": ["standby", "complete", "cancelled"], "confirm": "Heats the bed.", "cooldown_after_min": 45},
+    "HEAT_BED_STAGED": {"label": "Preheat bed", "states": ["standby", "complete", "cancelled"], "confirm": "Heats the bed.", "cooldown_after_s": 2700},
     "BED_MESH_CALIBRATE": {"label": "Bed mesh", "states": ["standby", "complete", "cancelled"], "confirm": "Homes and probes the bed (toolhead moves)."}
   }
 }

@@ -61,7 +61,8 @@ class State:
         self.auto_pause = d.get("auto_pause", bool(SETTINGS.get("auto_pause", False)))
         self.sensitivity = float(d.get("sensitivity", SETTINGS.get("sensitivity", 1.0)))
         self.cooldown_heaters_on_since = d.get("cooldown_heaters_on_since")  # timestamp when heaters first > 0
-        self.cooldown_after_min = d.get("cooldown_after_min")  # per-macro override, in minutes
+        # Renamed from cooldown_after_min; read old key once for compatibility
+        self.cooldown_after_s = d.get("cooldown_after_s") or d.get("cooldown_after_min")  # per-macro override, in seconds
 
     def save(self):
         tmp = STATE_FILE.with_suffix(".tmp")
@@ -69,7 +70,7 @@ class State:
                                    "thread_id": self.thread_id, "auto_pause": self.auto_pause,
                                    "sensitivity": self.sensitivity,
                                    "cooldown_heaters_on_since": self.cooldown_heaters_on_since,
-                                   "cooldown_after_min": self.cooldown_after_min}))
+                                   "cooldown_after_s": self.cooldown_after_s}))
         os.replace(tmp, STATE_FILE)
 
 
@@ -138,11 +139,11 @@ class Lookout(discord.Client):
         async with self.http_s.post(f"{MR}/printer/print/{what}") as r:
             r.raise_for_status()
 
-    async def run_macro(self, macro_name, allowed_states, cooldown_after_min=None):
+    async def run_macro(self, macro_name, allowed_states, cooldown_after_s=None):
         """Run a Klipper macro via Moonraker. Called from MacroConfirm view.
         
         Posts a message to #printer with the result, since the confirmation is ephemeral.
-        If cooldown_after_min is set, store it for the next idle period.
+        If cooldown_after_s is set, store it for the next idle period (set before macro runs).
         """
         channel = await self.chan()
         # Re-check state before running
@@ -157,18 +158,23 @@ class Lookout(discord.Client):
             await channel.send(f"❌ `{macro_name}` aborted: can't reach the printer: {e}.")
             return
         
+        # Set cooldown_after_s BEFORE running the macro (so timeout doesn't lose the grace period)
+        if cooldown_after_s is not None:
+            self.st.cooldown_after_s = cooldown_after_s
+            self.st.save()
+        
         # Post "Running" message
         result_msg = await channel.send(f"▶️ Running `{macro_name}`...")
         try:
             async with self.http_s.post(f"{MR}/printer/gcode/script?script={macro_name}",
                                         timeout=aiohttp.ClientTimeout(total=300)) as r:
                 r.raise_for_status()
-            # Set cooldown_after_min if the macro has this setting
-            if cooldown_after_min is not None:
-                self.st.cooldown_after_min = cooldown_after_min * 60  # convert to seconds
-                self.st.save()
             await result_msg.edit(content=f"✅ `{macro_name}` done.")
+        except asyncio.TimeoutError:
+            # Macro still running - don't count as failure
+            await result_msg.edit(content=f"⏳ `{macro_name}` is still running on the printer; check /printer status.")
         except Exception as e:
+            # HTTP or other errors count as failure
             await result_msg.edit(content=f"❌ `{macro_name}` failed: {e}")
 
     async def cooldown_action(self):
@@ -330,7 +336,7 @@ class Lookout(discord.Client):
         if state == "printing" and prev != "paused":
             self.st.pred.new_print()
             self.max_adj, self.muted_until, self.last_alert, self.last_feed = 0.0, 0.0, 0.0, 0.0
-            self.st.cooldown_after_min = None  # Reset macro-specific cooldown when printing starts
+            self.st.cooldown_after_s = None  # Reset macro-specific cooldown when printing starts
             self.st.save()
             # start_thread posts "Print started" to main channel and creates the thread
             await self.start_thread(fname)
@@ -349,17 +355,17 @@ class Lookout(discord.Client):
             await self.post(f"✅ Finished `{fname}` in {fmt_dur(p.get('print_duration'))} ({det}).",
                             image=self.jpeg(img) if img else None, thread=True, mention=True)
             self.st.thread_id = None
-            self.st.cooldown_after_min = None  # Reset macro-specific cooldown after print ends
+            self.st.cooldown_after_s = None  # Reset macro-specific cooldown after print ends
             self.st.save()
         elif state == "cancelled":
             await self.post(f"⏹️ Cancelled: `{fname}`", thread=True, mention=True)
             self.st.thread_id = None
-            self.st.cooldown_after_min = None  # Reset macro-specific cooldown after print cancels
+            self.st.cooldown_after_s = None  # Reset macro-specific cooldown after print cancels
             self.st.save()
         elif state == "error":
             await self.post(f"⚠️ Printer error: {p.get('message') or 'unknown'}", mention=True, dm=True)
             self.st.thread_id = None
-            self.st.cooldown_after_min = None  # Reset macro-specific cooldown after print error
+            self.st.cooldown_after_s = None  # Reset macro-specific cooldown after print error
             self.st.save()
 
     async def cleanup(self):
@@ -395,7 +401,7 @@ class Lookout(discord.Client):
     async def auto_cooldown_loop(self):
         """Auto-cooldown: turn off heaters if idle and above 0 for too long.
         
-        Uses cooldown_after_min if set (from a macro that ran), otherwise auto_cooldown_min.
+        Uses cooldown_after_s if set (from a macro that ran), otherwise auto_cooldown_min.
         """
         await self.wait_until_ready()
         default_min_s = int(SETTINGS.get("auto_cooldown_min", 10)) * 60
@@ -412,7 +418,7 @@ class Lookout(discord.Client):
                     any_hot = e_target > 0 or b_target > 0
                     old_since = self.st.cooldown_heaters_on_since
                     # Get the cooldown timeout to use
-                    cooldown_min_s = self.st.cooldown_after_min if self.st.cooldown_after_min else default_min_s
+                    cooldown_min_s = self.st.cooldown_after_s if self.st.cooldown_after_s else default_min_s
                     if any_hot:
                         # First time heaters are on in this idle period
                         if old_since is None:
@@ -425,8 +431,8 @@ class Lookout(discord.Client):
                                     f"🔥 Heaters were left on for {int((now - self.st.cooldown_heaters_on_since) // 60)} min "
                                     "with nothing printing; turned them off.")
                             self.st.cooldown_heaters_on_since = None
-                            # Reset cooldown_after_min after use
-                            self.st.cooldown_after_min = None
+                            # Reset cooldown_after_s after use
+                            self.st.cooldown_after_s = None
                             self.st.save()
                     else:
                         # Heaters are off, reset tracking only if changed
@@ -499,20 +505,20 @@ class ConfirmCancel(discord.ui.View):
 
 class MacroConfirm(discord.ui.View):
     """Confirmation for running a Klipper macro. Evan-only, 30s timeout."""
-    def __init__(self, bot, macro_name, confirm_text, allowed_states, cooldown_after_min):
+    def __init__(self, bot, macro_name, confirm_text, allowed_states, cooldown_after_s):
         super().__init__(timeout=30)
         self.bot = bot
         self.macro_name = macro_name
         self.confirm_text = confirm_text
         self.allowed_states = allowed_states
-        self.cooldown_after_min = cooldown_after_min
+        self.cooldown_after_s = cooldown_after_s
 
     @discord.ui.button(label="Yes, run it", style=discord.ButtonStyle.primary)
     async def yes(self, inter, _):
         if not owner_only(inter):
             return await inter.response.send_message("Not allowed.", ephemeral=True)
         # Start background task to run the macro with state re-check
-        asyncio.create_task(self.bot.run_macro(self.macro_name, self.allowed_states, self.cooldown_after_min))
+        asyncio.create_task(self.bot.run_macro(self.macro_name, self.allowed_states, self.cooldown_after_s))
         await inter.response.edit_message(content=f"▶️ Running `{self.macro_name}`...", view=None)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
@@ -625,9 +631,9 @@ def register_commands(bot: Lookout):
         
         # Show confirmation button
         await inter.response.send_message(
-            f"Run `{name}`? {cfg.get('confirm', '')}", view=MacroConfirm(bot, name, cfg.get('confirm', ''), allowed_states, cfg.get('cooldown_after_min')),
+            f"Run `{name}`? {cfg.get('confirm', '')}", view=MacroConfirm(bot, name, cfg.get('confirm', ''), allowed_states, cfg.get('cooldown_after_s')),
             ephemeral=True)
-
+    
     @tree.command(name="cooldown", description="Turn off all heaters immediately (always allowed)")
     async def cooldown(inter: discord.Interaction):
         if not await guard(inter): return
@@ -637,6 +643,10 @@ def register_commands(bot: Lookout):
                 await inter.followup.send("🔥 Heaters turned off.")
             else:
                 await inter.followup.send("⚠️ Failed to turn off heaters.")
+            # Also clear the grace period and cooldown tracking
+            bot.st.cooldown_after_s = None
+            bot.st.cooldown_heaters_on_since = None
+            bot.st.save()
         except Exception as e:
             await inter.followup.send(f"Cooldown failed: {e}")
 
