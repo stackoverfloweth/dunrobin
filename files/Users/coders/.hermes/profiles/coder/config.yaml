@@ -27,8 +27,8 @@ model_aliases:
 agent:
   max_turns: 200
 platform_toolsets:
-  cli: [terminal, file, web, memory, todo, clarify, delegation, session_search]
-  discord: [terminal, file, web, memory, todo, clarify, delegation, session_search]
+  cli: [terminal, file, web, memory, todo, clarify, delegation, session_search, kanban]
+  discord: [terminal, file, web, memory, todo, clarify, delegation, session_search, kanban]
 web:
   search_backend: ddgs
 tools:
@@ -45,7 +45,6 @@ approvals:
     - "*gh pr comment*"
     - "*gh pr merge*"
     - "*gh pr close*"
-    - "*gh pr edit*"
     - "*gh pr ready*"
     - "*gh issue comment*"
     - "*gh issue create*"
@@ -75,3 +74,4 @@ approvals:
     - "*git push*:master*"
     - "*git push* main *"
     - "*git push* master *"
+    - "*git push*snapshot*"

@@ -37,3 +37,4 @@ terminal:
   cwd: /Users/bots/work/researcher
 discord:
   free_response_auto_thread: true
+_config_version: 54

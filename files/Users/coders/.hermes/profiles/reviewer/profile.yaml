@@ -1,1 +1,7 @@
 display_name: Reviewer
+ui_meta:
+  hermes-bots:
+    shape: blobatar
+    custom: true
+_ui_meta_revisions:
+  hermes-bots: 1

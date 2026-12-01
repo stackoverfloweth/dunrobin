@@ -4,7 +4,7 @@ Living reference for Dunrobin, Evan's home AI server. It is written for two read
 
 **This file contains no secrets.** Secrets are referenced by their file location only. Never paste a key or token into this document.
 
-**Last updated: 2026-11-29** (added Coding team §12, renumbered subsequent sections) — **Network section updated**: Wi-Fi off, Ethernet fixed IP 192.168.1.140, `dunrobin.home` (UniFi DNS) replaces `dunrobin.local` for SSH/Desktop/SMB; remote access test pending.
+**Last updated: 2026-11-30** (repo branches, Lookout deploy process, sudo secure_path note added to §16) — **Network section updated**: Wi-Fi off, Ethernet fixed IP 192.168.1.140, `dunrobin.home` (UniFi DNS) replaces `dunrobin.local` for SSH/Desktop/SMB; remote access test pending.
 
 ---
 
@@ -494,6 +494,7 @@ Keeper is now running as the `keeper` user, maintaining Dunrobin's health, manag
 | Mode | Free-response (no mention required) |
 
 ### Privileged access (via `sudo dunrobin-keeper`)
+**Note:** sudo's `secure_path` excludes `/usr/local/sbin`, so always use full paths for our helper scripts (e.g. `sudo -n /usr/local/sbin/dunrobin-keeper <command>`).
 Helper script at `/usr/local/sbin/dunrobin-keeper` (root-owned, mode 755). Commands:
 - `status` — state of every Dunrobin service (includes connector)
 - `health` — uptime, disk, GPU memory, memory pressure
@@ -533,9 +534,10 @@ Keeper proposes changes; Evan applies them:
 | Item | Value |
 |------|-------|
 | User | `lookout` (uid 507, no login shell, hidden) |
+| Code location | `/stackoverfloweth/dunrobin` repo → `services/lookout/` on `main` branch; installed root-owned to `/usr/local/dunrobin/lookout/` via `sudo /usr/local/sbin/dunrobin-deploy lookout` (shows commits/diff, asks to confirm, keeps previous version; `--rollback` restores it). Install locations are hard-coded in the deploy script; repo symlinks are dropped on install. Lookout's data stays in `/Users/lookout/lookout/` (.env, model.onnx, venv, state.json, scores.csv), passed in via `LOOKOUT_HOME` in the plist. |
+| Code ownership | Ask the Coder for a PR against `stackoverfloweth/dunrobin` on `main`; Evan merges; Evan runs the deploy. Keeper doesn't edit Lookout directly. |
 | Service | `local.dunrobin.lookout` (LaunchDaemon) |
 | Home | `/Users/lookout` |
-| Code | `/Users/lookout/lookout/` (lookout.py, detector.py, settings.json) |
 | Python | 3.13 venv from Homebrew `python@3.13` |
 | Log | `/Users/lookout/Library/Logs/lookout.log` |
 
@@ -594,6 +596,7 @@ Keeper proposes changes; Evan applies them:
 - **Launcher:** `local.dunrobin.backup` LaunchDaemon, runs nightly at **3:17 AM**.
 - **Log:** `/var/log/dunrobin-backup.log`.
 - **Behavior:** Snapshots an allowlist of non-secret configs and scripts to the private repo `github.com/stackoverfloweth/dunrobin`. Commits only when something changed.
+- **Repo branches:** `main` = source of truth for Dunrobin's custom service code (changes only via PR, the Coder bot can open them); `snapshot` = the nightly rebuild kit (written by dunrobin-backup, don't edit).
 
 ### Contents
 **`files/`** mirrors absolute paths:

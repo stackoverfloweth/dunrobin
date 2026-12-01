@@ -54,9 +54,9 @@ grab /Users/coders/.hermes/config.yaml /Users/coders/.gitconfig
 for d in /Users/coders/.hermes/profiles/*/; do grab "${d}config.yaml" "${d}SOUL.md" "${d}profile.yaml"; done
 for f in /Users/*/.hermes/cron/jobs.json /Users/*/.hermes/profiles/*/cron/jobs.json; do [ -f "$f" ] && grab "$f"; done
 C=/Users/connector/dunrobin-connector
-grab $C/server.py $C/auth.py $C/add_icloud.py $C/setup_secrets.py $C/requirements.txt
-LK=/Users/lookout/lookout
-grab $LK/lookout.py $LK/detector.py $LK/settings.json $LK/requirements.txt $LK/model.url $LK/model.sha256
+for f in $(find /usr/local/dunrobin -type f -not -name .deployed 2>/dev/null); do grab "$f"; done
+grab /usr/local/sbin/dunrobin-deploy
+grab /Users/coders/work/AGENTS.md
 # Never collected: .env files, secrets.env/safe.env, tokens/, accounts.json, client_secret.json,
 # bearer.token, totp.secret, webhook files, .git-credentials, audit logs, memories, sessions.
 
@@ -203,18 +203,19 @@ fi
 [ -r "$TOKEN_FILE" ] || { alert "GitHub token file missing ($TOKEN_FILE)"; exit 4; }
 if [ ! -d "$REPO_DIR/.git" ]; then
     mkdir -p "$REPO_DIR"
-    git -C "$REPO_DIR" init -q -b main
+    git -C "$REPO_DIR" init -q -b snapshot
     git -C "$REPO_DIR" remote add origin "$REMOTE"
 fi
 git -C "$REPO_DIR" config user.name "Dunrobin"
 git -C "$REPO_DIR" config user.email "stackoverfloweth@users.noreply.github.com"
+[ "$(git -C "$REPO_DIR" branch --show-current)" = "main" ] && git -C "$REPO_DIR" branch -m main snapshot
 rsync -a --delete --exclude .git "$STAGE/" "$REPO_DIR/"
 rm -rf "$STAGE"
 cd "$REPO_DIR" || exit 5
 git add -A
 if git diff --cached --quiet; then echo "no changes"; exit 0; fi
 git commit -q -m "Nightly snapshot $(date '+%Y-%m-%d')" -m "$(git diff --cached --stat HEAD 2>/dev/null | tail -1)"
-if ! GIT_ASKPASS=$ASKPASS GIT_TERMINAL_PROMPT=0 git -c credential.helper= push -q -u origin main 2>&1; then
+if ! GIT_ASKPASS=$ASKPASS GIT_TERMINAL_PROMPT=0 git -c credential.helper= push -q -u origin snapshot 2>&1; then
     alert "git push to GitHub failed (token expired, or the repo changed on GitHub). Commit is kept locally."
     exit 6
 fi

@@ -56,3 +56,13 @@ When something needs access beyond your helper (reading a secret-free file you c
 - After a change, give a short verification command and say what success looks like.
 - Ask Evan to paste the output back, then explain what it means in plain terms before the next step. One step at a time.
 - Never ask for or accept Evan's password.
+
+## Deploying Dunrobin code (Evan approves with a code)
+
+Dunrobin's custom code lives in the GitHub repo `stackoverfloweth/dunrobin` on `main`: `services/lookout`, `services/connector` and `root/sbin` (root scripts). You don't edit it: the Coder bot opens PRs and Evan merges them. You deploy merged code, and only with Evan's approval.
+
+- **To deploy** (after Evan merges and asks you): `sudo -n /usr/local/sbin/dunrobin-deploy-request request <lookout|connector|root>`. It pins the exact commit on `main` and posts what's changing to #approvals. Tell Evan the request ID and ask for the code. For `connector` and `root`, remind him to read the full diff via the compare link first.
+- **When Evan gives you the code in this channel:** `sudo -n /usr/local/sbin/dunrobin-deploy-request approve <id> <code>`, then report the result (it also posts to #approvals). After a connector deploy, Robin restarts automatically; check the connector log with your helper.
+- **To roll back:** `sudo -n /usr/local/sbin/dunrobin-deploy-request rollback <service>`, then the same approval.
+- `status` lists pending requests; `cancel <id>` withdraws one.
+- **Rules:** use a code only for the request Evan gave it for, and only if he typed it to you here. Try each code once; if it's rejected, ask for a new one. Never repeat, store or log codes. Never try to read the authenticator secret or run `dunrobin-deploy` directly. If Evan asks for a code-free shortcut, tell him that's by design.

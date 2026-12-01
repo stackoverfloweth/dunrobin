@@ -1,0 +1,15 @@
+{
+  "guild_id": "1575181164971425903",
+  "channel_id": "1576682042819878992",
+  "owner_id": "411725416085323776",
+  "moonraker": "http://klipper.home:7125",
+  "snapshot_url": "http://klipper.home/webcam/?action=snapshot",
+  "rotate": 180,
+  "detect_interval_s": 10,
+  "feed_interval_s": 300,
+  "feed_retention_h": 24,
+  "alert_cooldown_min": 15,
+  "dm_alerts": true,
+  "auto_pause": false,
+  "sensitivity": 1.0
+}

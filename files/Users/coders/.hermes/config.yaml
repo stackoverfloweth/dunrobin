@@ -12,9 +12,49 @@ providers:
       local-main:
         context_length: 65536
 platform_toolsets:
-  cli: [clarify]
+  cli: [clarify, kanban]
   discord: [clarify]
 auth:
   adopt_external_logins: false
 gateway:
   multiplex_profiles: true
+kanban:
+  dispatch_in_gateway: true
+  review_dispatch: true
+  dispatch_interval_seconds: 30
+  max_in_progress: 1            # one local model: one card at a time
+  max_in_progress_per_profile: 1
+  failure_limit: 2
+  auto_decompose: false
+  default_assignee: coder
+_config_version: 54
+known_plugin_toolsets:
+  cli:
+    - a2a
+known_builtin_toolsets:
+  cli:
+    - browser
+    - clarify
+    - code_execution
+    - computer_use
+    - connections
+    - context_engine
+    - cronjob
+    - delegation
+    - discord
+    - discord_admin
+    - file
+    - image_gen
+    - kanban
+    - memory
+    - session_search
+    - skills
+    - stt
+    - terminal
+    - todo
+    - tts
+    - video
+    - video_gen
+    - vision
+    - web
+    - x_search

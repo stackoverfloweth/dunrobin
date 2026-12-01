@@ -1,1 +1,8 @@
 display_name: QA
+ui_meta:
+  hermes-bots:
+    shape: blobatar:6vzkus4m
+    custom: true
+    title: QA
+_ui_meta_revisions:
+  hermes-bots: 1
