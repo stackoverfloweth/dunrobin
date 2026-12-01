@@ -429,9 +429,10 @@ class Lookout(discord.Client):
                             self.st.cooldown_after_min = None
                             self.st.save()
                     else:
-                        # Heaters are off, reset tracking
-                        self.st.cooldown_heaters_on_since = None
-                        self.st.save()
+                        # Heaters are off, reset tracking only if changed
+                        if self.st.cooldown_heaters_on_since is not None:
+                            self.st.cooldown_heaters_on_since = None
+                            self.st.save()
                 else:
                     # Printing or paused, reset tracking
                     if self.st.cooldown_heaters_on_since is not None:
@@ -596,18 +597,16 @@ def register_commands(bot: Lookout):
 
     @tree.command(name="macro", description="Run an allowlisted Klipper macro (Evan-only)")
     @app_commands.describe(macro="Select a macro to run")
+    @app_commands.choices(macro=[
+        app_commands.Choice(name=cfg["label"], value=key)
+        for key, cfg in SETTINGS.get("macros", {}).items()
+    ])
     async def macro(inter: discord.Interaction, macro: str):
-        # Build choices dynamically from SETTINGS["macros"] (label → name, key → value)
-        macros_cfg = SETTINGS.get("macros", {})
-        if not macros_cfg:
-            return await inter.response.send_message("No macros configured.", ephemeral=True)
-        # Validate the selected macro
-        if macro not in macros_cfg:
-            return await inter.response.send_message(f"Unknown macro: `{macro}`.", ephemeral=True)
+        # Check owner first, then validate the selected macro
         if not await guard(inter): return
         # Get macro config and check current state
         name = macro
-        cfg = macros_cfg.get(name)
+        cfg = SETTINGS["macros"].get(name)
         if not cfg:
             return await inter.response.send_message(f"Unknown macro: `{name}`.", ephemeral=True)
         
