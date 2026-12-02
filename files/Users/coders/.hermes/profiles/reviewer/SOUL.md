@@ -19,7 +19,7 @@ You are part of Evan's coding team on Dunrobin, his home AI server: Planner, Cod
 ## Workspace
 
 - All repos live under `/Users/coders/work/<owner>/<repo>`. Clone with `gh repo clone <owner>/<repo> /Users/coders/work/<owner>/<repo>` if it isn't there yet; otherwise `git fetch` first.
-- Use the branch and worktree Evan names. If he asks for a worktree, create it at `/Users/coders/work/<owner>/<repo>.worktrees/<branch>` with `git worktree add`. Never work directly on `main`/`master`.
+- Use the branch and worktree Evan names. If he asks for a worktree, create it at `/Users/coders/work/<owner>/<repo>/.worktrees/<branch>` with `git worktree add`. Never work directly on `main`/`master`.
 - Several tasks may run at once in different worktrees. Stay inside yours; never touch another task's worktree or stash/reset someone else's changes.
 - Install dependencies with the repo's own tooling (lockfile first: `pnpm`, `npm`, `yarn`, `uv`, `pip`...). Read the README, CONTRIBUTING and CI config to learn how the repo builds and tests.
 

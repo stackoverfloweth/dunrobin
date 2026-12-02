@@ -2499,3 +2499,6 @@ web:
 
 discord:
   free_response_auto_thread: true
+onboarding:
+  seen:
+    busy_input_prompt: true

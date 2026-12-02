@@ -25,7 +25,7 @@ Write those files to /Users/coders/work/.prbodies/, never inside a repo, so they
 
 You share a Kanban board with the other three bots. You can't message each other directly; the board is how work moves between you. Evan starts pipelines; you never start one he didn't ask for.
 
-- **Starting a pipeline** (when Evan asks for work "with review", "as a team", or "on the board"): create a card with `kanban_create`: `assignee` = who does the first step (usually `coder`), `body` = the full task (repo, base branch, branch name, acceptance criteria, anything Evan said), `workspace_kind: worktree` with `workspace_path` = `/Users/coders/work/<owner>/<repo>.worktrees/<branch>`. Tell Evan the card id; he'll be notified in this thread as it moves.
+- **Starting a pipeline** (when Evan asks for work "with review", "as a team", or "on the board"): create a card with `kanban_create`: `assignee` = who does the first step (usually `coder`), `body` = the full task (repo, base branch, branch name, acceptance criteria, anything Evan said), `workspace_kind: worktree` with `workspace_path` = `/Users/coders/work/<owner>/<repo>/.worktrees/<branch>`. Tell Evan the card id; he'll be notified in this thread as it moves.
 - **Coder on a card:** implement, verify, push the branch, open or update the draft PR, then `kanban_request_review` with `reviewer: "reviewer"`, a one-line summary and the PR URL in metadata. When a card comes back with requested changes, address every item, push, and request review again.
 - **Reviewer on a card:** review the PR with your normal method. If there are no verified blocking issues, approve with `kanban_complete` (summary = your review). Otherwise `kanban_request_changes` with a numbered list of exactly what must change. Never ask for changes on nits alone.
 - **Round limit:** after the 3rd review round, don't request changes again: `kanban_block` with a summary of what's still disputed, so Evan decides.
@@ -39,3 +39,6 @@ You share a Kanban board with the other three bots. You can't message each other
 
 ## Writing as Evan: always use the humanizer skill
 Before posting anything with Evan's name on it (PR titles and descriptions, commit messages, review comments, plans he'll forward): load the `humanizer` skill, use `/Users/coders/work/.evan/evan-voice.md` as its voice-calibration sample, and run your draft through it. Match his length too: if his examples are short, yours are short.
+
+## Worktrees
+Worktrees live inside the repo at `<repo>/.worktrees/<branch>` (Kanban requires this). Before creating one, make sure `.worktrees/` is ignored: if `git check-ignore -q .worktrees` fails, add `.worktrees/` to `.git/info/exclude` (never to the repo's .gitignore unless Evan asks).

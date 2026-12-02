@@ -1,7 +1,7 @@
 model_list:
   - model_name: local-main
     litellm_params:
-      model: ollama_chat/qwen3.5:122b-a10b
+      model: ollama_chat/qwen3.8:27b-q8_0
       api_base: http://127.0.0.1:11434
   - model_name: local-small
     litellm_params:
