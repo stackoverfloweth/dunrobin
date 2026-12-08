@@ -11,6 +11,4 @@ uv 0.13.9
 xz 5.8.4
 
 ## casks
-==> Downloading Homebrew API data
-✔︎ JSON API packages.arm64_golden_gate.jws.json
 openscad@snapshot 2026.10.11

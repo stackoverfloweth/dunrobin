@@ -149,12 +149,13 @@ Connector user runs `local.dunrobin.connector` (Python MCP server) from `/Users/
 ### Local (Ollama)
 | Model | Engine | Footprint | Speed | Use |
 |---|---|---|---|---|
-| `qwen3.5:122b-a10b` | llama.cpp (no MLX build in Ollama) | ~80 GB at 64K context | ~85 tok/s, ~16 s cold load | `local-main`: default for all bots |
+| `qwen3.8:27b-q8_0` | llama.cpp | ~29 GB on disk, ~31 GB loaded at 64K | unmeasured | `local-main`: default for all bots (pulled 2026-12-02) |
 | `gemma4:12b-mlx` | MLX | ~7.7 GB | ~100 tok/s | `local-small`: tests, quick tasks |
+| `qwen3.5:122b-a10b` | llama.cpp (no MLX build in Ollama) | ~80 GB at 64K context | ~85 tok/s, ~16 s cold load | previous default; retained on disk, not loaded by default |
 
 - Ollama settings (plist env): `OLLAMA_HOST=127.0.0.1:11434`, `OLLAMA_KEEP_ALIVE=30m`, `OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_CONTEXT_LENGTH=65536`.
 - GPU memory limit raised to **84 GB** (`iogpu.wired_limit_mb=86016`); leaves ~12 GB for macOS and services.
-- The 122B uses nearly all of it: **nothing else fits alongside it**. Loading another large model evicts it (expect ~16 s reload).
+- The 27B leaves ~53 GB of GPU headroom, so other models can run alongside it (within `OLLAMA_MAX_LOADED_MODELS=2`). If the 122B is loaded instead, it uses nearly all of it: **nothing else fits** and loading another large model evicts it (expect ~16 s reload).
 - **Official Ollama build:** `/Applications/Ollama.app` unzipped but **never opened** (opening it would start a second Ollama as Evan). CLI symlink: `/usr/local/bin/ollama`. **No auto-update**; update by re-downloading `https://ollama.com/download/Ollama-darwin.zip`, stopping the service, replacing the app, restarting.
 - Watch list: Qwen 3.8 Flash Next (newer 125B MoE on MLX) — currently too large for 96 GB.
 
