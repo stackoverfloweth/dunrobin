@@ -1,4 +1,4 @@
 NAME                 ID              SIZE      MODIFIED    
-qwen3.8:27b-q8_0     8f5fb6b71ea0    29 GB     8 days ago     
+qwen3.8:27b-q8_0     8f5fb6b71ea0    29 GB     9 days ago     
 qwen3.5:122b-a10b    8b9d11d807c5    81 GB     2 weeks ago    
 gemma4:12b-mlx       ded7a2735003    7.7 GB    2 weeks ago    
