@@ -23,15 +23,15 @@
       "schedule_display": "every day at 6:00 AM",
       "repeat": {
         "times": null,
-        "completed": 12
+        "completed": 13
       },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
       "created_at": "2026-11-28T12:51:42.411425-06:00",
-      "next_run_at": "2026-12-11T06:00:00-06:00",
-      "last_run_at": "2026-12-10T06:01:18.679865-06:00",
+      "next_run_at": "2026-12-12T06:00:00-06:00",
+      "last_run_at": "2026-12-11T06:01:15.044364-06:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -48,16 +48,16 @@
       "timezone": "America/Chicago",
       "fire_claim": null,
       "canonical_completions": [
-        "7b79e2e0b8f84261a3f4941e8a00f1cf"
+        "ccc83738e7174dc198c7b07321f9bbdc"
       ],
       "last_delivery_reached_none": null,
       "last_dispatch": {
-        "scheduled_at": "2026-12-10T06:00:00-06:00",
-        "dispatched_at": "2026-12-10T06:00:21.410566-06:00",
-        "lateness_seconds": 21.4,
+        "scheduled_at": "2026-12-11T06:00:00-06:00",
+        "dispatched_at": "2026-12-11T06:00:21.786888-06:00",
+        "lateness_seconds": 21.8,
         "kind": "on_time"
       }
     }
   ],
-  "updated_at": "2026-12-10T06:01:19.457825-06:00"
+  "updated_at": "2026-12-11T06:01:16.649567-06:00"
 }
